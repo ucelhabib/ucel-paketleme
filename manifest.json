@@ -1,0 +1,17 @@
+{
+  "name": "Üçel Paketleme ve Sevkiyat",
+  "short_name": "Üçel Paketleme",
+  "description": "Üçel Yapısal Çelik paketleme, etiket ve sevkiyat",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "tr",
+  "background_color": "#0a4d8c",
+  "theme_color": "#0a4d8c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

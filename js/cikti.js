@@ -1,0 +1,316 @@
+/* Çıktılar: Poz Etiketi, Paket Kartı (yazdırma), Çeki Listesi (Excel/PDF), Sevkiyat dosyası (zip) */
+'use strict';
+const Cikti = (() => {
+  // ---------- karekod ----------
+  function qrSvg(metin, ecl) {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    const q = qrcode(0, ecl || 'M');
+    q.addData(metin, 'Byte');
+    q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  }
+  function qrDataUrl(metin, px) {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    const q = qrcode(0, 'M'); q.addData(metin, 'Byte'); q.make();
+    const n = q.getModuleCount(), hucre = Math.max(2, Math.floor((px || 400) / (n + 4)));
+    const c = document.createElement('canvas'); c.width = c.height = (n + 4) * hucre;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + 2) * hucre, (r + 2) * hucre, hucre, hucre);
+    return c.toDataURL('image/png');
+  }
+  const pozKod = (projeNo, poz, sira) => `UCEL|${projeNo}|${poz}|${sira == null ? 'T' : sira}`;
+  const paketKod = (projeNo, no) => `UCELPK|${projeNo}|${no}`;
+  const kapNo = (projeNo, no) => `${projeNo} - P-${String(no).padStart(2, '0')}`;
+
+  let logoUrl = null;
+  async function logo() {
+    if (logoUrl) return logoUrl;
+    const b = await (await fetch('ucel-logo.png')).blob();
+    logoUrl = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+    return logoUrl;
+  }
+
+  // ---------- yazdırma ----------
+  function yazdir(html, baslik) {
+    const tam = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${esc(baslik || 'Yazdır')}</title></head><body>${html}
+      <script>window.addEventListener('load',function(){var imgs=[].slice.call(document.images);Promise.all(imgs.map(function(i){return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})).then(function(){setTimeout(function(){window.focus();window.print()},150)})});<\/script></body></html>`;
+    const w = window.open('', '_blank');
+    if (w && w.document) { w.document.open(); w.document.write(tam); w.document.close(); return; }
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(tam); f.contentDocument.close();
+    setTimeout(() => f.remove(), 60000);
+  }
+
+  // ---------- Poz Etiketi ----------
+  // etiketler: [{projeNo, poz, sira (null=toplu), toplam, ad, profil}]
+  async function pozEtiketleri(etiketler, ayar, secenek) {
+    const a = Object.assign({ kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0,
+      poz_x: 27, poz_y: 15, poz_boy: 6, proje_x: 27, proje_y: 23.5, proje_boy: 3.8, imal_x: 27, imal_y: 31, imal_boy: 3, imal_metin: '',
+      qr_x: 48, qr_y: 29, qr_mm: 16, sira_goster: true, kaydir_x: 0, kaydir_y: 0 }, ayar || {});
+    for (const k of Object.keys(a)) if (k !== 'imal_metin' && k !== 'sira_goster') { const n = Number(a[k]); a[k] = isFinite(n) ? n : 0; }
+    a.sutun = Math.max(1, Math.round(a.sutun)); a.satir = Math.max(1, Math.round(a.satir));
+    const s = Object.assign({ baslangic: 1, mod: 'hazir', deneme: false }, secenek || {});
+    const sayfaBasi = a.sutun * a.satir;
+    const L = s.mod === 'tam' ? await logo() : null;
+    const yerler = new Array(Math.max(0, s.baslangic - 1)).fill(null).concat(etiketler);
+    let sayfalar = '';
+    for (let p = 0; p < yerler.length; p += sayfaBasi) {
+      let icerik = '';
+      yerler.slice(p, p + sayfaBasi).forEach((e, i) => {
+        const r = Math.floor(i / a.sutun), c = i % a.sutun;
+        const x = a.kenar_sol + c * (a.etiket_w + a.ara_x) + a.kaydir_x, y = a.kenar_ust + r * (a.etiket_h + a.ara_y) + a.kaydir_y;
+        if (!e && !s.deneme) return;
+        const kutu = s.deneme || s.mod === 'tam' ? 'outline:0.2mm dashed #999;' : '';
+        let ic = '';
+        if (s.mod === 'tam') {
+          ic += `<img src="${L}" style="position:absolute;left:3mm;top:2.5mm;height:9mm">
+            <div style="position:absolute;left:3mm;top:${a.poz_y}mm;font-size:2.6mm;color:#555">POZ NO</div>
+            <div style="position:absolute;left:3mm;top:${a.proje_y}mm;font-size:2.6mm;color:#555">PROJE</div>
+            <div style="position:absolute;left:3mm;top:${a.imal_y}mm;font-size:2.6mm;color:#555">İMAL YERİ</div>`;
+        }
+        if (e) {
+          const siraYazi = e.sira == null ? `TOPLU · ${e.toplam} AD` : (a.sira_goster ? `${e.sira}/${e.toplam}` : '');
+          ic += `<div style="position:absolute;left:${a.poz_x}mm;top:${a.poz_y - a.poz_boy * 0.15}mm;font-size:${a.poz_boy}mm;font-weight:800;line-height:1;white-space:nowrap">${esc(e.poz)}<span style="font-size:${Math.max(2.4, a.poz_boy * 0.48)}mm;font-weight:600;margin-left:1.5mm">${esc(siraYazi)}</span></div>
+            <div style="position:absolute;left:${a.proje_x}mm;top:${a.proje_y - a.proje_boy * 0.15}mm;font-size:${a.proje_boy}mm;font-weight:700;line-height:1;white-space:nowrap">${esc(e.projeNo)}</div>
+            ${a.imal_metin ? `<div style="position:absolute;left:${a.imal_x}mm;top:${a.imal_y - a.imal_boy * 0.15}mm;font-size:${a.imal_boy}mm;font-weight:600;line-height:1;white-space:nowrap">${esc(a.imal_metin)}</div>` : ''}
+            <div style="position:absolute;left:${a.qr_x}mm;top:${a.qr_y}mm;width:${a.qr_mm}mm;height:${a.qr_mm}mm;background:#fff;padding:1.6mm;box-sizing:border-box">${qrSvg(pozKod(e.projeNo, e.poz, e.sira), 'M').replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</div>`;
+        } else if (s.deneme) {
+          ic += `<div style="position:absolute;left:${a.poz_x}mm;top:${a.poz_y}mm;font-size:3mm;color:#c00">POZ</div>
+            <div style="position:absolute;left:${a.qr_x}mm;top:${a.qr_y}mm;width:${a.qr_mm}mm;height:${a.qr_mm}mm;outline:0.3mm solid #c00"></div>`;
+        }
+        icerik += `<div style="position:absolute;left:${x}mm;top:${y}mm;width:${a.etiket_w}mm;height:${a.etiket_h}mm;overflow:hidden;${kutu}">${ic}</div>`;
+      });
+      sayfalar += `<div class="sayfa">${icerik}</div>`;
+    }
+    const css = `<style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .sayfa{position:relative;width:210mm;height:296.5mm;overflow:hidden;page-break-after:always;break-after:page}.sayfa:last-child{page-break-after:auto;break-after:auto}
+      @media screen{body{background:#888}.sayfa{background:#fff;margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.3)}}</style>`;
+    yazdir(css + sayfalar, 'Poz Etiketleri');
+    return { sayfa: Math.ceil(yerler.length / sayfaBasi) || 1, etiket: etiketler.length };
+  }
+
+  // ---------- Paket Kartı ----------
+  // v: ps_paket_veri sonucu; firma: ayar
+  async function paketKarti(v, firma) {
+    const L = await logo();
+    const pr = v.proje, pk = v.paket;
+    const grup = gruplaIcerik(v.icerik);
+    const adet = grup.reduce((a, x) => a + x.adet, 0), kg = grup.reduce((a, x) => a + x.adet * x.birim_kg, 0);
+    const kod = paketKod(pr.no, pk.no);
+    const satirlar = grup.map((x, i) => `<tr><td>${i + 1}</td><td class="b">${esc(x.poz)}</td><td>${esc(x.ad || '')}</td><td>${esc(x.profil || '')}</td>
+      <td class="s b">${x.adet}</td><td class="s">${sayi(x.birim_kg, 1)}</td><td class="s">${sayi(x.adet * x.birim_kg, 1)}</td></tr>`).join('');
+    const html = `<style>@page{size:A4 portrait;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .bas{display:flex;align-items:center;justify-content:space-between;border-bottom:1.2mm solid #f07d1b;padding-bottom:3mm}
+      .bas img{height:16mm}.bas .f{text-align:right;font-size:3mm;color:#333;line-height:1.35}
+      .ana{display:grid;grid-template-columns:1fr 52mm;gap:6mm;margin-top:5mm;align-items:start}
+      .no{font-size:30mm;font-weight:900;color:#0a4d8c;line-height:.95;letter-spacing:-1mm}
+      .kap{font-size:7mm;font-weight:800;margin-top:2mm}.prj{font-size:4.6mm;margin-top:2mm}
+      .qr{border:0.4mm solid #0a4d8c;border-radius:2mm;padding:3mm;text-align:center}.qr svg{width:44mm;height:44mm;display:block;margin:0 auto}.qr div{font-size:2.6mm;margin-top:1.5mm;color:#444}
+      .bilgi{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:5mm 0;border:0.3mm solid #bbb;border-radius:2mm;overflow:hidden}
+      .bilgi div{padding:2.5mm 3mm;border-right:0.3mm solid #ddd}.bilgi div:last-child{border-right:0}.bilgi small{display:block;font-size:2.7mm;color:#555}.bilgi b{font-size:5.5mm}
+      table{width:100%;border-collapse:collapse;font-size:3.5mm}th{background:#0a4d8c;color:#fff;text-align:left;padding:2mm;font-size:3.2mm}td{padding:1.6mm 2mm;border-bottom:0.25mm solid #ccc}
+      td.s,th.s{text-align:right}td.b{font-weight:700}tfoot td{font-weight:800;border-top:0.5mm solid #0a4d8c;border-bottom:0;font-size:4mm}thead{display:table-header-group}tr{page-break-inside:avoid}
+      .alt{margin-top:6mm;font-size:2.8mm;color:#555;display:flex;justify-content:space-between;border-top:0.3mm solid #ccc;padding-top:2mm}</style>
+      <div class="bas"><img src="${L}"><div class="f"><b>${esc(firma.unvan || '')}</b><br>${esc(firma.web || '')} · ${esc(firma.eposta || '')}<br><b style="font-size:4mm;color:#0a4d8c">PAKET KARTI</b></div></div>
+      <div class="ana"><div><div class="no">P-${String(pk.no).padStart(2, '0')}</div><div class="kap">KAP NO: ${esc(kapNo(pr.no, pk.no))}</div>
+        <div class="prj"><b>Proje:</b> ${esc(pr.no)}${pr.ad ? ' · ' + esc(pr.ad) : ''}${pr.musteri ? '<br><b>Müşteri:</b> ' + esc(pr.musteri) : ''}${pk.aciklama ? '<br><b>Not:</b> ' + esc(pk.aciklama) : ''}</div></div>
+        <div class="qr">${qrSvg(kod, 'Q')}<div>${esc(kod)}</div></div></div>
+      <div class="bilgi"><div><small>Parça adedi</small><b>${adet}</b></div><div><small>Poz çeşidi</small><b>${grup.length}</b></div>
+        <div><small>Net ağırlık</small><b>${sayi(kg, 1)} kg</b></div><div><small>Paketleme</small><b style="font-size:3.6mm">${tarihSaat(pk.kapanis || pk.created_at)}<br>${esc(pk.kapatan || pk.olusturan || '')}</b></div></div>
+      <table><thead><tr><th>#</th><th>Poz</th><th>Mal cinsi</th><th>Profil</th><th class="s">Adet</th><th class="s">Birim kg</th><th class="s">Net kg</th></tr></thead>
+        <tbody>${satirlar}</tbody><tfoot><tr><td colspan="4">TOPLAM</td><td class="s">${adet}</td><td></td><td class="s">${sayi(kg, 1)}</td></tr></tfoot></table>
+      <div class="alt"><span>${esc(firma.unvan || '')}</span><span>Basım: ${tarihSaat(new Date().toISOString())}</span></div>`;
+    yazdir(html, `Paket Kartı ${kapNo(pr.no, pk.no)}`);
+  }
+  function gruplaIcerik(icerik) {
+    const m = new Map();
+    for (const i of icerik) {
+      const k = i.poz_id || i.poz;
+      if (!m.has(k)) m.set(k, { poz: i.poz, ad: i.ad, profil: i.profil, birim_kg: Number(i.birim_kg) || 0, adet: 0 });
+      m.get(k).adet += i.adet;
+    }
+    return [...m.values()].sort((a, b) => a.poz.localeCompare(b.poz, 'tr', { numeric: true }));
+  }
+
+  // ---------- Çeki Listesi ----------
+  function cekiVerisi(v) {
+    const a = v.arac, pr = v.proje;
+    const paketler = v.paketler.map(p => {
+      const k = (p.kalemler || []).map(x => ({ poz: x.poz, ad: x.ad || '', profil: x.profil || '', adet: x.adet, birim_kg: Number(x.birim_kg) || 0 }));
+      return { no: p.no, kap: kapNo(pr.no, p.no), aciklama: p.aciklama, kalemler: k, adet: k.reduce((s, x) => s + x.adet, 0), kg: k.reduce((s, x) => s + x.adet * x.birim_kg, 0) };
+    });
+    const adet = paketler.reduce((s, p) => s + p.adet, 0), kg = paketler.reduce((s, p) => s + p.kg, 0);
+    const kantar = a.kantar_kg != null ? Number(a.kantar_kg) : null;
+    const fark = kantar != null && kg > 0 ? (kantar - kg) / kg * 100 : null;
+    return { a, pr, paketler, adet, kg, kantar, fark, tarih: a.kapanis || a.created_at };
+  }
+  function dosyaAdi(v, ek) {
+    const a = v.arac, pr = v.proje;
+    return temizAd(`${pr.no} ${a.no}.ARAÇ YÜKLEME ${a.plaka || ''} ${ek}`.replace(/\s+/g, ' ').trim());
+  }
+
+  async function cekiExcel(v, firma) {
+    await kutuphane('exceljs');
+    const d = cekiVerisi(v);
+    const wb = new ExcelJS.Workbook(); wb.creator = firma.unvan || 'Üçel'; wb.created = new Date();
+    const ws = wb.addWorksheet('Çeki Listesi', { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } } });
+    ws.columns = [{ width: 20 }, { width: 13 }, { width: 8 }, { width: 22 }, { width: 18 }, { width: 11 }, { width: 13 }];
+    const L = await logo();
+    const img = wb.addImage({ base64: L, extension: 'png' });
+    ws.addImage(img, { tl: { col: 0, row: 0 }, ext: { width: 190, height: 62 } });
+    const kenar = { top: { style: 'thin', color: { argb: 'FFB8C2CC' } }, left: { style: 'thin', color: { argb: 'FFB8C2CC' } }, bottom: { style: 'thin', color: { argb: 'FFB8C2CC' } }, right: { style: 'thin', color: { argb: 'FFB8C2CC' } } };
+    ws.mergeCells('C1:G1'); ws.getCell('C1').value = firma.unvan || ''; ws.getCell('C1').font = { bold: true, size: 11 }; ws.getCell('C1').alignment = { horizontal: 'right' };
+    ws.mergeCells('C2:G2'); ws.getCell('C2').value = [firma.adres, firma.web, firma.eposta].filter(Boolean).join(' · '); ws.getCell('C2').font = { size: 9, color: { argb: 'FF555555' } }; ws.getCell('C2').alignment = { horizontal: 'right' };
+    ws.mergeCells('C3:G3'); ws.getCell('C3').value = 'ÇEKİ LİSTESİ'; ws.getCell('C3').font = { bold: true, size: 16, color: { argb: 'FF0A4D8C' } }; ws.getCell('C3').alignment = { horizontal: 'right' };
+    ws.getRow(1).height = 18; ws.getRow(2).height = 14; ws.getRow(3).height = 24;
+    const bilgi = [
+      ['PROJE', `${d.pr.no}${d.pr.ad ? ' · ' + d.pr.ad : ''}`, 'TARİH', d.tarih ? (t => new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())))(new Date(d.tarih)) : ''],
+      ['MÜŞTERİ', d.pr.musteri || '', 'ARAÇ', `${d.a.no}. ARAÇ`],
+      ['PLAKA', d.a.plaka || '', 'DORSE PLAKA', d.a.dorse_plaka || ''],
+      ['ŞOFÖR', d.a.sofor_ad || '', 'ŞOFÖR TEL', d.a.sofor_tel || ''],
+      ['KONTEYNER NO', d.a.konteyner_no || '', 'MÜHÜR NO', d.a.muhur_no || ''],
+      ['İRSALİYE NO', d.a.irsaliye_no || '', 'KAP ADEDİ', d.paketler.length]
+    ];
+    let r = 5;
+    for (const b of bilgi) {
+      const row = ws.getRow(r);
+      row.getCell(1).value = b[0]; row.getCell(1).font = { bold: true, size: 9, color: { argb: 'FF555555' } };
+      ws.mergeCells(r, 2, r, 4); row.getCell(2).value = b[1]; row.getCell(2).font = { bold: true };
+      row.getCell(5).value = b[2]; row.getCell(5).font = { bold: true, size: 9, color: { argb: 'FF555555' } };
+      ws.mergeCells(r, 6, r, 7); row.getCell(6).value = b[3]; row.getCell(6).font = { bold: true };
+      if (b[3] instanceof Date) row.getCell(6).numFmt = 'dd.mm.yyyy';
+      row.getCell(6).alignment = { horizontal: 'left' };
+      for (let c = 1; c <= 7; c++) row.getCell(c).border = kenar;
+      r++;
+    }
+    r++;
+    const bas = ws.getRow(r);
+    ['KAP NO', 'POZ', 'ADET', 'MAL CİNSİ', 'PROFİL', 'BİRİM KG', 'NET KG'].forEach((t, i) => {
+      const c = bas.getCell(i + 1); c.value = t; c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A4D8C' } }; c.alignment = { horizontal: i >= 2 && i !== 3 && i !== 4 ? 'right' : 'left', vertical: 'middle' }; c.border = kenar;
+    });
+    bas.height = 20;
+    const ilkVeri = r + 1;
+    r++;
+    const araToplamlar = [];
+    d.paketler.forEach((p, pi) => {
+      const bas2 = r;
+      p.kalemler.forEach(k => {
+        const row = ws.getRow(r);
+        row.getCell(1).value = p.kap; row.getCell(2).value = k.poz; row.getCell(3).value = k.adet; row.getCell(4).value = k.ad;
+        row.getCell(5).value = k.profil; row.getCell(6).value = k.birim_kg; row.getCell(7).value = { formula: `C${r}*F${r}`, result: Math.round(k.adet * k.birim_kg * 100) / 100 };
+        row.getCell(6).numFmt = '#,##0.0'; row.getCell(7).numFmt = '#,##0.0';
+        for (let c = 1; c <= 7; c++) { row.getCell(c).border = kenar; if (pi % 2) row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7FA' } }; }
+        r++;
+      });
+      if (!p.kalemler.length) { const row0 = ws.getRow(r); row0.getCell(1).value = p.kap; row0.getCell(4).value = '(boş paket)'; for (let c = 1; c <= 7; c++) row0.getCell(c).border = kenar; r++; }
+      if (r - 1 > bas2) ws.mergeCells(bas2, 1, r - 1, 1);
+      const kc = ws.getCell(bas2, 1); kc.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true }; kc.font = { bold: true };
+      const row = ws.getRow(r);
+      row.getCell(1).value = `P-${String(p.no).padStart(2, '0')} TOPLAM`; ws.mergeCells(r, 1, r, 2);
+      row.getCell(3).value = p.kalemler.length ? { formula: `SUM(C${bas2}:C${r - 1})`, result: p.adet } : 0;
+      row.getCell(7).value = p.kalemler.length ? { formula: `SUM(G${bas2}:G${r - 1})`, result: Math.round(p.kg * 100) / 100 } : 0; row.getCell(7).numFmt = '#,##0.0';
+      for (let c = 1; c <= 7; c++) { row.getCell(c).font = { bold: true, size: 10 }; row.getCell(c).border = kenar; row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDEEDD' } }; }
+      araToplamlar.push(r);
+      r++;
+    });
+    r++;
+    const t1 = ws.getRow(r);
+    t1.getCell(1).value = 'GENEL TOPLAM'; ws.mergeCells(r, 1, r, 2);
+    t1.getCell(3).value = { formula: araToplamlar.map(x => `C${x}`).join('+') || '0', result: d.adet };
+    t1.getCell(4).value = `${d.paketler.length} KAP`;
+    t1.getCell(6).value = 'NET KG'; t1.getCell(7).value = { formula: araToplamlar.map(x => `G${x}`).join('+') || '0', result: Math.round(d.kg * 100) / 100 }; t1.getCell(7).numFmt = '#,##0.0';
+    for (let c = 1; c <= 7; c++) { const k = t1.getCell(c); k.font = { bold: true, size: 12, color: { argb: 'FFFFFFFF' } }; k.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A4D8C' } }; k.border = kenar; }
+    if (d.kantar != null) {
+      r++;
+      const t2 = ws.getRow(r);
+      t2.getCell(5).value = 'KANTAR NET KG'; t2.getCell(5).font = { bold: true };
+      ws.mergeCells(r, 5, r, 6);
+      t2.getCell(7).value = d.kantar; t2.getCell(7).numFmt = '#,##0'; t2.getCell(7).font = { bold: true };
+    }
+    ws.views = [{ state: 'frozen', ySplit: ilkVeri - 1 }];
+    ws.pageSetup.printTitlesRow = `${ilkVeri - 1}:${ilkVeri - 1}`;
+    ws.headerFooter.oddFooter = `&L${(firma.unvan || '').replace(/&/g, '&&')}&RSayfa &P / &N`;
+    const buf = await wb.xlsx.writeBuffer();
+    return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  async function cekiPdf(v, firma) {
+    await kutuphane('pdfmake');
+    const d = cekiVerisi(v);
+    const L = await logo();
+    const h = (t, sag) => ({ text: t, bold: true, color: '#ffffff', fillColor: '#0a4d8c', alignment: sag ? 'right' : 'left', fontSize: 8.5 });
+    const govde = [[h('KAP NO'), h('POZ'), h('ADET', 1), h('MAL CİNSİ'), h('PROFİL'), h('BİRİM KG', 1), h('NET KG', 1)]];
+    d.paketler.forEach((p, pi) => {
+      const zemin = pi % 2 ? '#f4f7fa' : null;
+      if (!p.kalemler.length) govde.push([{ text: p.kap, bold: true, fillColor: zemin }, { text: '(boş paket)', colSpan: 6, fillColor: zemin }, {}, {}, {}, {}, {}]);
+      p.kalemler.forEach((k, ki) => {
+        govde.push([
+          ki === 0 ? { text: p.kap, bold: true, rowSpan: p.kalemler.length, fillColor: zemin } : {},
+          { text: k.poz, bold: true, fillColor: zemin }, { text: String(k.adet), alignment: 'right', fillColor: zemin },
+          { text: k.ad, fillColor: zemin }, { text: k.profil, fillColor: zemin },
+          { text: sayi(k.birim_kg, 1), alignment: 'right', fillColor: zemin }, { text: sayi(k.adet * k.birim_kg, 1), alignment: 'right', fillColor: zemin }]);
+      });
+      govde.push([{ text: `P-${String(p.no).padStart(2, '0')} TOPLAM`, colSpan: 2, bold: true, fillColor: '#fdeedd' }, {},
+        { text: String(p.adet), bold: true, alignment: 'right', fillColor: '#fdeedd' }, { text: '', colSpan: 3, fillColor: '#fdeedd' }, {}, {},
+        { text: sayi(p.kg, 1), bold: true, alignment: 'right', fillColor: '#fdeedd' }]);
+    });
+    govde.push([{ text: 'GENEL TOPLAM', colSpan: 2, bold: true, color: '#fff', fillColor: '#0a4d8c' }, {},
+      { text: String(d.adet), bold: true, alignment: 'right', color: '#fff', fillColor: '#0a4d8c' },
+      { text: `${d.paketler.length} KAP`, bold: true, color: '#fff', fillColor: '#0a4d8c' }, { text: '', fillColor: '#0a4d8c' },
+      { text: 'NET KG', bold: true, alignment: 'right', color: '#fff', fillColor: '#0a4d8c' },
+      { text: sayi(d.kg, 1), bold: true, alignment: 'right', color: '#fff', fillColor: '#0a4d8c' }]);
+    const bh = (a, b) => [{ text: a, fontSize: 7.5, color: '#555', bold: true }, { text: b || '', bold: true, fontSize: 9 }];
+    const dd = {
+      pageSize: 'A4', pageMargins: [28, 28, 28, 36], defaultStyle: { font: 'Roboto', fontSize: 8.5 },
+      footer: (c, t) => ({ columns: [{ text: firma.unvan || '', fontSize: 7, color: '#666' }, { text: `Sayfa ${c} / ${t}`, alignment: 'right', fontSize: 7, color: '#666' }], margin: [28, 10] }),
+      content: [
+        { columns: [{ image: L, width: 150 }, { stack: [{ text: firma.unvan || '', bold: true, fontSize: 9, alignment: 'right' },
+          { text: [firma.adres, firma.web, firma.eposta].filter(Boolean).join(' · '), fontSize: 7.5, color: '#555', alignment: 'right' },
+          { text: 'ÇEKİ LİSTESİ', bold: true, fontSize: 18, color: '#0a4d8c', alignment: 'right', margin: [0, 6, 0, 0] }] }] },
+        { canvas: [{ type: 'rect', x: 0, y: 6, w: 539, h: 3, color: '#f07d1b' }] },
+        { margin: [0, 10, 0, 10], table: { widths: [70, '*', 70, '*'], body: [
+          [...bh('PROJE', `${d.pr.no}${d.pr.ad ? ' · ' + d.pr.ad : ''}`), ...bh('TARİH', d.tarih ? tarih(d.tarih) : '')],
+          [...bh('MÜŞTERİ', d.pr.musteri), ...bh('ARAÇ', `${d.a.no}. ARAÇ`)],
+          [...bh('PLAKA', d.a.plaka), ...bh('DORSE PLAKA', d.a.dorse_plaka)],
+          [...bh('ŞOFÖR', d.a.sofor_ad), ...bh('ŞOFÖR TEL', d.a.sofor_tel)],
+          [...bh('KONTEYNER NO', d.a.konteyner_no), ...bh('MÜHÜR NO', d.a.muhur_no)],
+          [...bh('İRSALİYE NO', d.a.irsaliye_no), ...bh('KAP ADEDİ', String(d.paketler.length))]] },
+          layout: { hLineColor: '#cfd6de', vLineColor: '#cfd6de' } },
+        { table: { headerRows: 1, widths: [82, 58, 32, '*', 78, 48, 56], body: govde }, layout: { hLineColor: '#d5dbe2', vLineColor: '#d5dbe2', paddingTop: () => 3, paddingBottom: () => 3 } },
+        d.kantar != null ? { margin: [0, 8, 0, 0], alignment: 'right', text: [{ text: 'KANTAR NET KG: ', bold: true }, sayi(d.kantar, 0)] } : ''
+      ]
+    };
+    return await pdfMake.createPdf(dd).getBlob();
+  }
+
+  // ---------- Sevkiyat dosyası (zip) ----------
+  async function sevkiyatZip(v, firma, ilerleme) {
+    await kutuphane('jszip');
+    const zip = new JSZip();
+    const klasor = zip.folder(dosyaAdi(v, ''));
+    ilerleme && ilerleme('Çeki listesi hazırlanıyor…');
+    klasor.file(dosyaAdi(v, 'ÇEKİ LİSTESİ') + '.xlsx', await cekiExcel(v, firma));
+    klasor.file(dosyaAdi(v, 'ÇEKİ LİSTESİ') + '.pdf', await cekiPdf(v, firma));
+    const sayac = { foto: 0, kantar: 0, irsaliye: 0, diger: 0 };
+    const adlar = { foto: 'FOTO', kantar: 'KANTAR FİŞİ', irsaliye: 'İRSALİYE', diger: 'BELGE' };
+    const eksik = [];
+    for (let i = 0; i < v.belgeler.length; i++) {
+      const b = v.belgeler[i];
+      ilerleme && ilerleme(`Dosyalar indiriliyor ${i + 1}/${v.belgeler.length}…`);
+      let blob;
+      try { blob = await Api.dosyaAl(b.yol); } catch (e) { eksik.push(`${adlar[b.tur]} · ${b.ad || b.yol} · ${e.message}`); continue; }
+      sayac[b.tur]++;
+      const uzanti = (b.yol.match(/\.([a-z0-9]{2,5})$/i) || [, 'bin'])[1].toLowerCase();
+      const ek = (b.tur === 'foto' || sayac[b.tur] > 1) ? ' ' + String(sayac[b.tur]).padStart(2, '0') : '';
+      klasor.file(dosyaAdi(v, adlar[b.tur] + ek) + '.' + uzanti, blob);
+    }
+    if (eksik.length) klasor.file('EKSİK DOSYALAR.txt', 'Aşağıdaki dosyalar sunucudan alınamadı:\r\n' + eksik.join('\r\n'));
+    ilerleme && ilerleme('Paketleniyor…');
+    return zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  }
+
+  return { qrSvg, qrDataUrl, pozKod, paketKod, kapNo, pozEtiketleri, paketKarti, cekiExcel, cekiPdf, cekiVerisi, sevkiyatZip, dosyaAdi, gruplaIcerik, logo };
+})();
