@@ -41,16 +41,31 @@ const Api = (() => {
     catch (e) { throw new Error('Sunucuya ulaşılamadı. İnternet bağlantısını kontrol edin.'); }
   }
 
-  async function giris(eposta, sifre) {
-    eposta = String(eposta || '').trim().toLowerCase();
-    if (eposta && eposta.indexOf('@') < 0) eposta += '@ucel.com';
-    const r = await istek(SB_URL + '/auth/v1/token?grant_type=password', {
-      method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: eposta, password: sifre })
-    });
-    if (!r.ok) throw new Error(await hataMetni(r));
-    kaydet(oturumAl(await r.json()));
-    return oturum;
+  // Kullanıcı adı: büyük/küçük harf ve Türkçe karakter fark etmez (Süleyman = SÜLEYMAN = suleyman)
+  function sadeAd(s) {
+    return String(s || '').trim().toLocaleLowerCase('tr')
+      .replace(/ı/g, 'i').replace(/i̇/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+      .replace(/[âà]/g, 'a').replace(/[îì]/g, 'i').replace(/[ûù]/g, 'u');
+  }
+  function adaylar(girdi) {
+    const g = String(girdi || '').trim();
+    if (g.indexOf('@') >= 0) return [sadeAd(g).replace(/\s+/g, '')];
+    const s = sadeAd(g).replace(/[^a-z0-9.\s_-]/g, '');
+    const l = [s.replace(/[\s.]+/g, ''), s.split(/\s+/)[0]].filter(Boolean);
+    return [...new Set(l)].map(x => x + '@ucel.com');
+  }
+  async function giris(girdi, sifre) {
+    let sonHata = 'Kullanıcı adı veya şifre hatalı.';
+    for (const eposta of adaylar(girdi)) {
+      const r = await istek(SB_URL + '/auth/v1/token?grant_type=password', {
+        method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: eposta, password: sifre })
+      });
+      if (r.ok) { kaydet(oturumAl(await r.json())); return oturum; }
+      sonHata = await hataMetni(r);
+      if (!/hatalı/.test(sonHata)) break;
+    }
+    throw new Error(sonHata.replace('E-posta veya şifre hatalı.', 'Kullanıcı adı veya şifre hatalı.'));
   }
   async function yenile() {
     if (!oturum || !oturum.refresh_token) return false;
@@ -146,5 +161,5 @@ const Api = (() => {
     if (!r.ok) throw new Error('Dosya silinemedi: ' + await hataMetni(r));
   }
 
-  return { giris, cikis, rpc, sifreDegistir, dosyaYukle, dosyaAl, dosyaSil, girisVar: () => !!oturum, eposta: () => oturum && oturum.eposta };
+  return { sadeAd, giris, cikis, rpc, sifreDegistir, dosyaYukle, dosyaAl, dosyaSil, girisVar: () => !!oturum, eposta: () => oturum && oturum.eposta };
 })();

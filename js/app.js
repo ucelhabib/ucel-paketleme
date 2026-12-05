@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.0.0';
+const SURUM = '1.0.1';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -131,7 +131,7 @@ function girisEkrani(mesaj) {
     <img src="ucel-logo.png" alt="Üçel">
     <div class="alt-yazi"><b>Paketleme ve Sevkiyat</b></div>
     ${mesaj ? `<div class="uyari sari">${esc(mesaj)}</div>` : ''}
-    <label class="alan"><span>Kullanıcı adı veya e-posta</span><input type="text" name="eposta" autocomplete="username" autocapitalize="none" required placeholder="ör. suleyman"></label>
+    <label class="alan"><span>Kullanıcı adı</span><input type="text" name="eposta" autocomplete="username" autocapitalize="none" required placeholder="ör. Süleyman"></label>
     <label class="alan"><span>Şifre</span><input type="password" name="sifre" autocomplete="current-password" required></label>
     <div class="hata"></div>
     <button class="btn tam buyuk" type="submit">Giriş</button>
@@ -183,12 +183,14 @@ function sifreEkrani(zorunlu) {
 function cerceve(baslik, altBaslik, sekmeler, aktif) {
   const b = S.ben;
   kok().innerHTML = `<header class="ust"><div class="logo" onclick="location.hash='#'"><img src="ucel-logo.png" alt="Üçel"></div>
-    <div class="baslik">${esc(baslik)}<small>${esc(altBaslik || 'Paketleme ve Sevkiyat')}</small></div><div class="bosluk"></div>
+    <div class="baslik">${esc(baslik)}<small>${esc(altBaslik || 'Paketleme ve Sevkiyat')} · v${SURUM}</small></div><div class="bosluk"></div>
+    <div class="saat" id="saat"></div>
     <div class="kisi">${esc(b.ad)}<br><small>${ROL_AD[b.rol] || b.rol}</small></div>
     <button class="ikon" id="menuBtn" title="Menü">☰</button></header>
     ${sekmeler ? `<nav class="sekmeler">${sekmeler.map(s => `<a href="${s[0]}" class="${s[0] === aktif ? 'aktif' : ''}">${esc(s[1])}</a>`).join('')}</nav>` : ''}
     <main id="icerik"><div class="yukleniyor">Yükleniyor…</div></main>`;
   $('#menuBtn').onclick = menu;
+  saatYaz();
   return $('#icerik');
 }
 function menu() {
@@ -927,7 +929,7 @@ async function yonetimSayfa(sekme) {
         <label class="alan"><span>Rol</span>${rolSec('sevkiyat')}</label><label class="alan"><span>İlk şifre (en az 8 karakter)</span><input type="text" name="sifre" value="Ucel-${Math.random().toString(36).slice(2, 6)}-${Math.random().toString(36).slice(2, 6)}"></label><div class="hata"></div>`,
         [{ metin: 'Vazgeç', tur: 'ikincil', deger: null }, { metin: 'Ekle', deger: p => formOku(p, ['ad', 'kad', 'rol', 'sifre']), dogrula: async p => {
           const f = formOku(p, ['ad', 'kad', 'rol', 'sifre']);
-          const e = f.kad.includes('@') ? f.kad : f.kad.trim().toLowerCase() + '@ucel.com';
+          const e = f.kad.includes('@') ? Api.sadeAd(f.kad).replace(/\s+/g, '') : Api.sadeAd(f.kad).replace(/[^a-z0-9._-]/g, '') + '@ucel.com';
           try { await rpc('ps_kullanici_ekle', { p_eposta: e, p_ad: f.ad, p_rol: f.rol, p_sifre: f.sifre }); return true; } catch (er) { $('.hata', p).innerHTML = `<div class="uyari kirmizi">${esc(er.message)}</div>`; return false; }
         } }]);
       if (b) { await pencere('Kullanıcı eklendi', `<p><b>${esc(b.ad)}</b> eklendi.</p><p>Kullanıcı adı: <b>${esc(b.kad)}</b><br>İlk şifre: <b>${esc(b.sifre)}</b></p><p class="soluk kucuk">Bu bilgileri kişiye iletin. İlk girişte kendi şifresini belirleyecek. Yeni cihazı Cihazlar sekmesinden onaylamanız gerekecek.</p>`); yonetimSayfa('kullanici'); }
@@ -1018,6 +1020,47 @@ async function yonetimSayfa(sekme) {
   }
   yonetimSayfa('kullanici');
 }
+
+// ================= tarih ve saat (üst şeritte) =================
+function saatYaz() {
+  const e = $('#saat'); if (!e) return;
+  const d = new Date();
+  e.innerHTML = `<b>${d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</b><small>${d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric', weekday: 'short' })}</small>`;
+}
+setInterval(saatYaz, 15000);
+
+// ================= sürüm denetimi: yeni sürüm yayınlanınca köşede uyarı =================
+let _yeniSurum = null;
+function surumKarsilastir(a, b) { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }
+async function surumDenetle() {
+  try {
+    const r = await fetch('surum.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && j.surum && surumKarsilastir(j.surum, SURUM) > 0) { _yeniSurum = j; surumUyarisi(); }
+  } catch (e) {}
+}
+function surumUyarisi() {
+  if (!_yeniSurum || $('#surumUyari')) return;
+  const d = document.createElement('div');
+  d.id = 'surumUyari';
+  d.style.cssText = 'position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:75;background:#fff;border:2px solid var(--turuncu);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.2);max-width:320px';
+  d.innerHTML = `<div class="kalin" style="color:var(--turuncu-k)">Yeni sürüm hazır: v${esc(_yeniSurum.surum)}</div>
+    <div class="soluk kucuk" style="margin:4px 0 10px">Kullandığınız: v${SURUM}${_yeniSurum.not ? '<br>' + esc(_yeniSurum.not) : ''}</div>
+    <div class="satir"><button class="btn turuncu kucuk" id="surumGuncelle">Şimdi güncelle</button><button class="btn duz kucuk" id="surumSonra">Sonra</button></div>`;
+  document.body.appendChild(d);
+  $('#surumSonra').onclick = () => { d.remove(); setTimeout(surumUyarisi, 30 * 60000); };
+  $('#surumGuncelle').onclick = async () => {
+    if ($('.alt-cubuk #bitir') && !await onayla('Güncellensin mi?', 'Açık paket kaybolmaz; güncellemeden sonra kaldığınız yerden devam edersiniz.', 'Güncelle')) return;
+    $('#surumGuncelle').disabled = true; $('#surumGuncelle').textContent = 'Güncelleniyor…';
+    try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+    try { const kayit = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (kayit) await kayit.update(); } catch (e) {}
+    location.reload();
+  };
+}
+setInterval(surumDenetle, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) surumDenetle(); });
+setTimeout(surumDenetle, 3000);
 
 // ================= başlat =================
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
