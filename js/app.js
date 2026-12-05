@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.0.1';
+const SURUM = '1.0.2';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,6 +78,18 @@ const rpc = (ad, arg) => Api.rpc(ad, arg);
 // Sayfa verisi: beklerken başka sayfaya geçildiyse eski sayfa çizilmez
 async function sayfaVeri(fn) { const tk = S.tok; const r = await is(fn); if (tk !== S.tok) throw Object.assign(new Error('eski sayfa'), { eski: true }); return r; }
 
+// Şifre kutularına "Göster / Gizle" düğmesi
+function sifreDugmeleri(kap) {
+  $$('input[type=password]', kap).forEach(i => {
+    if (i.dataset.goz) return; i.dataset.goz = '1';
+    const s = document.createElement('div'); s.className = 'sifre-kap';
+    i.parentNode.insertBefore(s, i); s.appendChild(i);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sifre-goz'; b.textContent = 'Göster'; b.setAttribute('aria-label', 'Şifreyi göster');
+    b.onclick = () => { const g = i.type === 'password'; i.type = g ? 'text' : 'password'; b.textContent = g ? 'Gizle' : 'Göster'; i.focus(); };
+    s.appendChild(b);
+  });
+}
+
 // ================= durum =================
 const S = { ben: null, ayar: null, cihaz: null };
 const kok = () => $('#uygulama');
@@ -138,6 +150,7 @@ function girisEkrani(mesaj) {
     <p class="soluk kucuk" style="text-align:center;margin-bottom:0">Şifrenizi unuttuysanız yöneticiye başvurun.<br>v${SURUM}</p>
   </form></div>`;
   const f = $('form', kok());
+  sifreDugmeleri(f);
   f.onsubmit = async e => {
     e.preventDefault();
     const b = $('button', f); b.disabled = true; b.textContent = 'Giriş yapılıyor…';
@@ -173,7 +186,7 @@ function sifreEkrani(zorunlu) {
       if (s1 !== s2) { h.innerHTML = '<div class="uyari kirmizi">İki şifre aynı değil.</div>'; return false; }
       try { await Api.sifreDegistir(s1); return true; } catch (e) { h.innerHTML = `<div class="uyari kirmizi">${esc(e.message)}</div>`; return false; }
     } }
-  ]).then(async r => {
+  ], p => sifreDugmeleri(p)).then(async r => {
     if (r === 'cikis') { await Api.cikis(); return girisEkrani(); }
     if (r === 'ok') { toast('Şifre kaydedildi.', 'ok'); if (zorunlu) baslat(); }
   });
