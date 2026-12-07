@@ -3,10 +3,11 @@
 const Cikti = (() => {
   // ---------- karekod ----------
   // Poz Etiketi karekodu küçük basıldığı için en küçük sürüm (21×21) hedeflenir: harf-rakam kipi, önce M sonra L düzeltme
+  const ALNUM = /^[0-9A-Z $%*+\-.\/:]+$/;
   function qrKucukSvg(metin) {
-    const alnum = /^[0-9A-Z $%*+\-.\/:]+$/.test(metin);
+    if (!ALNUM.test(metin)) return qrSvg(metin, 'M');
     for (const ecl of ['M', 'L']) {
-      try { const q = qrcode(1, ecl); q.addData(metin, alnum ? 'Alphanumeric' : 'Byte'); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { /* sığmadı */ }
+      try { const q = qrcode(1, ecl); q.addData(metin, 'Alphanumeric'); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { /* sığmadı */ }
     }
     return qrSvg(metin, 'M');
   }
@@ -27,7 +28,11 @@ const Cikti = (() => {
     return c.toDataURL('image/png');
   }
   // Poz Etiketi karekodu: U:<proje>:<poz>:<sıra|T> (kısa ve harf-rakam kipinde, küçük karekoda sığsın diye). Okuyunca UCEL|… biçimine çevrilir.
-  const pozKod = (projeNo, poz, sira) => `U:${projeNo}:${poz}:${sira == null ? 'T' : sira}`;
+  const pozKod = (projeNo, poz, sira) => {
+    const sn = sira == null ? 'T' : sira;
+    // Kısa biçim yalnız harf-rakam kipine uyan ve ':' içermeyen poz/proje için; diğerleri (Türkçe harf vb.) uzun UCEL| biçimiyle basılır
+    return (!/[:Ş]/.test(projeNo + poz) && ALNUM.test(`U:${projeNo}:${poz}:${sn}`)) ? `U:${projeNo}:${poz}:${sn}` : `UCEL|${projeNo}|${poz}|${sn}`;
+  };
   const paketKod = (projeNo, no) => `UCELPK|${projeNo}|${no}`;
   const kapNo = (projeNo, no) => `${projeNo} - P-${String(no).padStart(2, '0')}`;
 

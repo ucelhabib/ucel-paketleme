@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.2.0';
+const SURUM = '1.2.1';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -384,23 +384,56 @@ async function projeSayfa(id, sekme) {
     m.innerHTML = `<div class="satir ara"><div class="satir"><input type="text" id="ara" placeholder="Poz, mal cinsi veya profil ara" style="max-width:280px">
         <select id="suz" style="max-width:200px"><option value="">Hepsi (${v.pozlar.length})</option><option value="eksik">Eksik olanlar</option><option value="tamam">Tamamlananlar</option><option value="toplu">Toplu pozlar</option></select></div>
         <div class="satir">${r !== 'muhasebe' ? `<button class="btn ikincil" onclick="location.hash='#etiket/${id}'">🏷️ Poz Etiketi bas</button>` : ''}</div></div>
-      <p class="soluk kucuk">Serbest giden ve çok adetli aynı parçalar (birleşim plakası gibi) için <b>Toplu</b> kutusunu işaretleyin: tek etiket basılır, okutunca adet sorulur.</p>
+      <p class="soluk kucuk"><b>Toplu</b> işaretlenen poza tek Poz Etiketi basılır, okutunca adet sorulur. Hangi parçaların toplu gideceğine siz karar verirsiniz: tek tek kutudan, mal cinsine göre ya da aramayla süzüp topluca. Paketlenmeye başlanmış pozun ayarı değişmez.</p>
+      ${r !== 'muhasebe' && aktif ? `<details class="kart" id="topluPanel" style="padding:10px 14px"><summary class="kalin" style="cursor:pointer">Toplu ayarı: mal cinsine göre / görünenlere</summary><div id="topluGrup" style="margin-top:10px"></div>
+        <div class="satir" style="margin-top:10px"><span class="soluk kucuk">Arama ve süzgece uyan <b id="gorunenSay">0</b> poz:</span><button class="btn ikincil kucukb" id="gorTop">Görünenleri toplu yap</button><button class="btn ikincil kucukb" id="gorTek">Görünenleri tekil yap</button></div></details>` : ''}
       <div class="tablo-kap"><table class="tablo"><thead><tr><th>Poz</th><th>Mal cinsi</th><th>Profil</th><th class="sayi">Boy</th><th class="sayi">Birim kg</th><th class="sayi">Adet</th><th class="sayi">Paketli</th><th class="sayi">Sevk</th><th>Paketler</th><th>Toplu</th></tr></thead><tbody id="pozGovde"></tbody></table></div>`;
-    const ciz = () => {
+    const gorunenler = () => {
       const q = $('#ara').value.trim().toLocaleUpperCase('tr'), s = $('#suz').value;
-      $('#pozGovde').innerHTML = v.pozlar.filter(o => (!q || [o.poz, o.ad, o.profil].join(' ').toLocaleUpperCase('tr').includes(q)) &&
-        (!s || (s === 'eksik' && o.paketli < o.adet) || (s === 'tamam' && o.paketli >= o.adet) || (s === 'toplu' && o.toplu)))
+      return v.pozlar.filter(o => (!q || [o.poz, o.ad, o.profil].join(' ').toLocaleUpperCase('tr').includes(q)) &&
+        (!s || (s === 'eksik' && o.paketli < o.adet) || (s === 'tamam' && o.paketli >= o.adet) || (s === 'toplu' && o.toplu)));
+    };
+    const degisebilir = o => !o.paketli && !o.acikta;
+    const topluUygula = async (liste, deger, ad) => {
+      const ids = liste.filter(o => !!o.toplu !== deger && degisebilir(o)).map(o => o.id);
+      if (!ids.length) return toast('Değişecek poz yok.', 'ok');
+      if (!(await onayla(deger ? 'Toplu yapılsın mı?' : 'Tekil yapılsın mı?', `${esc(ad)}: <b>${ids.length} poz</b> ${deger ? 'toplu' : 'tekil'} yapılacak.${deger ? ' Her birine tek Poz Etiketi basılır, okutunca adet sorulur.' : ' Her parçaya ayrı Poz Etiketi basılır.'}`, deger ? 'Toplu yap' : 'Tekil yap'))) return;
+      is(async () => {
+        const r2 = await rpc('ps_toplu_coklu', { p_proje: id, p_pozlar: ids, p_toplu: deger });
+        const atl = new Set(r2.atlanan || []);
+        v.pozlar.forEach(o => { if (ids.includes(o.id) && !atl.has(o.poz)) o.toplu = deger; });
+        toast(`${r2.degisen} poz ${deger ? 'toplu' : 'tekil'} yapıldı${atl.size ? ` · ${atl.size} poz paketlenmeye başlandığı için atlandı` : ''}`, 'ok', 5000);
+        ciz();
+      });
+    };
+    const grupCiz = () => {
+      const kap = $('#topluGrup'); if (!kap) return;
+      const g = new Map(); v.pozlar.forEach(o => { const k = o.ad || '(adsız)'; if (!g.has(k)) g.set(k, []); g.get(k).push(o); });
+      const gl = [...g.entries()].sort((a, b) => b[1].length - a[1].length);
+      kap.innerHTML = `<div class="tablo-kap" style="max-height:340px"><table class="tablo"><thead><tr><th>Mal cinsi</th><th class="sayi">Poz</th><th class="sayi">Parça</th><th class="sayi">Toplu</th><th></th></tr></thead><tbody>
+        ${gl.map(([k, l], i) => { const t = l.filter(o => o.toplu).length, dt = l.some(o => !o.toplu && degisebilir(o)), dk = l.some(o => o.toplu && degisebilir(o)); return `<tr><td class="kalin">${esc(k)}</td><td class="sayi">${l.length}</td><td class="sayi">${sayi(l.reduce((a, o) => a + o.adet, 0))}</td>
+          <td class="sayi">${t ? `<span class="rozet turuncu">${t}</span>` : '<span class="soluk">0</span>'}</td>
+          <td style="text-align:right;white-space:nowrap"><button class="btn ikincil kucukb" data-gt="${i}" ${dt ? '' : 'disabled'}>Toplu yap</button> <button class="btn duz kucukb" data-gk="${i}" ${dk ? '' : 'disabled'}>Tekil yap</button></td></tr>`; }).join('')}</tbody></table></div>`;
+      $$('[data-gt]', kap).forEach(b => b.onclick = () => topluUygula(gl[+b.dataset.gt][1], true, gl[+b.dataset.gt][0]));
+      $$('[data-gk]', kap).forEach(b => b.onclick = () => topluUygula(gl[+b.dataset.gk][1], false, gl[+b.dataset.gk][0]));
+    };
+    const ciz = () => {
+      const gor = gorunenler();
+      if ($('#gorunenSay')) $('#gorunenSay').textContent = gor.length;
+      grupCiz();
+      $('#pozGovde').innerHTML = gor
         .map(o => `<tr><td class="kalin">${esc(o.poz)}</td><td>${esc(o.ad || '')}</td><td>${esc(o.profil || '')}</td><td class="sayi">${o.boy ? sayi(o.boy) : ''}</td>
           <td class="sayi">${sayi(o.birim_kg, 1)}</td><td class="sayi">${o.adet}</td>
           <td class="sayi"><span class="rozet ${o.paketli >= o.adet ? 'yesil' : o.paketli ? 'sari' : ''}">${o.paketli}</span>${o.acikta ? ` <span class="rozet mavi">+${o.acikta}</span>` : ''}</td>
           <td class="sayi">${o.sevk || ''}</td><td class="kucuk">${(o.paketler || []).sort((a, b) => a - b).map(n => pNo(n)).join(', ')}</td>
           <td><input type="checkbox" data-t="${o.id}" ${o.toplu ? 'checked' : ''} ${(r === 'muhasebe' || o.paketli || o.acikta || !aktif) ? 'disabled' : ''}></td></tr>`).join('') || '<tr><td colspan="10" class="soluk">Kayıt yok</td></tr>';
       $$('[data-t]').forEach(c => c.onchange = async () => {
-        try { await rpc('ps_toplu', { p_poz_id: c.dataset.t, p_toplu: c.checked }); const o = v.pozlar.find(x => x.id === c.dataset.t); o.toplu = c.checked; toast(o.poz + (c.checked ? ' toplu yapıldı' : ' tekil yapıldı'), 'ok'); }
+        try { await rpc('ps_toplu', { p_poz_id: c.dataset.t, p_toplu: c.checked }); const o = v.pozlar.find(x => x.id === c.dataset.t); o.toplu = c.checked; toast(o.poz + (c.checked ? ' toplu yapıldı' : ' tekil yapıldı'), 'ok'); grupCiz(); }
         catch (e) { c.checked = !c.checked; toast(e.message, 'hata'); }
       });
     };
     $('#ara').oninput = ciz; $('#suz').onchange = ciz; ciz();
+    if ($('#gorTop')) { $('#gorTop').onclick = () => topluUygula(gorunenler(), true, 'Görünen pozlar'); $('#gorTek').onclick = () => topluUygula(gorunenler(), false, 'Görünen pozlar'); }
     return;
   }
   if (sekme === 'paketler') {
@@ -962,7 +995,6 @@ async function listeSayfa(projeId) {
     const tekrar = r.satirlar.map(s => s.poz).filter((x, i, a) => a.indexOf(x) !== i);
     $('#uyar').innerHTML = (r.uyarilar.length ? `<div class="uyari sari">${r.uyarilar.map(esc).join('<br>')}</div>` : '') + (tekrar.length ? `<div class="uyari kirmizi">Aynı poz birden fazla satırda: ${esc([...new Set(tekrar)].join(', '))}</div>` : '');
     const eski = new Map((mevcut ? mevcut.pozlar : []).map(o => [o.poz, o]));
-    const otoToplu = s => /(BİRLEŞİM|BIRLESIM|SERBEST)\s*PLAKA/.test(String(s.ad || '').toLocaleUpperCase('tr')) || (/PLAKA|PLATE|PUL|WASHER|LAMA|BAĞLANTI|BAGLANTI|KULAK/i.test(s.ad) && s.adet >= 20 && s.birim_kg < 15);
     const fark = mevcut ? (() => {
       const yeni = new Set(r.satirlar.map(s => s.poz));
       return { eklenen: r.satirlar.filter(s => !eski.has(s.poz)).length, cikan: [...eski.keys()].filter(k => !yeni.has(k)), degisen: r.satirlar.filter(s => eski.has(s.poz) && eski.get(s.poz).adet !== s.adet).map(s => `${s.poz}: ${eski.get(s.poz).adet} → ${s.adet}`) };
@@ -974,12 +1006,16 @@ async function listeSayfa(projeId) {
       <div class="kart"><h3 style="margin-top:0">3. Liste kontrolü</h3>
         <div class="sayilar"><div><small>Poz</small><b>${r.satirlar.length}</b></div><div><small>Parça</small><b>${sayi(r.satirlar.reduce((a, s) => a + s.adet, 0))}</b></div><div><small>Toplam ağırlık</small><b>${ton(r.toplamKg)}</b></div></div>
         ${fark ? `<div class="uyari mavi">Revizyon: ${fark.eklenen} yeni poz${fark.cikan.length ? ` · listeden çıkan: ${esc(fark.cikan.join(', '))}` : ''}${fark.degisen.length ? ` · adedi değişen: ${esc(fark.degisen.slice(0, 15).join('; '))}` : ''}</div>` : ''}
-        <p class="soluk kucuk"><b>Toplu</b>: serbest giden, çok adetli aynı parçalar (birleşim plakası gibi). Tek etiket basılır, okutunca adet sorulur. Önerilenler işaretlendi; kontrol edin.</p>
+        <p class="soluk kucuk"><b>Toplu</b>: tek Poz Etiketi basılır, okutunca adet sorulur. Program kendiliğinden seçmez; isterseniz şimdi mal cinsine göre ya da tek tek işaretleyin, isterseniz sonra Pozlar sekmesinden yapın.</p>
+        ${mevcut ? '' : `<div class="satir" id="grupSec" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${[...new Set(r.satirlar.map(s => s.ad || '(adsız)'))].map(k => `<label class="rozet" style="cursor:pointer;padding:6px 10px"><input type="checkbox" data-grup="${esc(k)}" style="width:auto;min-height:0;margin-right:6px">${esc(k)} (${r.satirlar.filter(s => (s.ad || '(adsız)') === k).length})</label>`).join('')}</div>`}
         <div class="tablo-kap"><table class="tablo"><thead><tr><th>Poz</th><th>Mal cinsi</th><th>Profil</th><th class="sayi">Boy</th><th class="sayi">Birim kg</th><th class="sayi">Adet</th><th class="sayi">Toplam kg</th><th>Toplu</th></tr></thead><tbody>
           ${r.satirlar.map((s, i) => `<tr><td class="kalin">${esc(s.poz)}</td><td>${esc(s.ad)}</td><td>${esc(s.profil)}</td><td class="sayi">${s.boy ? sayi(s.boy) : ''}</td><td class="sayi">${sayi(s.birim_kg, 2)}</td><td class="sayi">${s.adet}</td><td class="sayi">${sayi(s.adet * s.birim_kg, 1)}</td>
-            <td>${mevcut && eski.has(s.poz) ? (eski.get(s.poz).toplu ? '<span class="rozet turuncu">toplu</span>' : '') : `<input type="checkbox" data-i="${i}" ${otoToplu(s) ? 'checked' : ''}>`}</td></tr>`).join('')}
+            <td>${mevcut && eski.has(s.poz) ? (eski.get(s.poz).toplu ? '<span class="rozet turuncu">toplu</span>' : '') : `<input type="checkbox" data-i="${i}" data-ad="${esc(s.ad || '(adsız)')}">`}</td></tr>`).join('')}
         </tbody></table></div>
         <div class="satir" style="margin-top:12px"><button class="btn yesil buyuk" id="kaydet" ${tekrar.length ? 'disabled' : ''}>${mevcut ? 'Revize listeyi kaydet' : 'Projeyi oluştur'}</button></div><div id="sonucK"></div></div>`;
+    const cipGuncelle = () => $$('[data-grup]').forEach(g => { const l = $$('[data-ad]').filter(c => c.dataset.ad === g.dataset.grup); g.checked = l.length > 0 && l.every(c => c.checked); g.indeterminate = !g.checked && l.some(c => c.checked); });
+    $$('[data-grup]').forEach(g => g.onchange = () => { $$('[data-ad]').filter(c => c.dataset.ad === g.dataset.grup).forEach(c => { c.checked = g.checked; }); cipGuncelle(); });
+    $$('[data-ad]').forEach(c => c.addEventListener('change', cipGuncelle));
     $('#kaydet').onclick = async () => {
       const no = $('#pno').value.trim();
       if (!no) return toast('Proje no yazın.', 'hata');
@@ -1106,7 +1142,7 @@ async function yonetimSayfa(sekme) {
   }
   if (sekme === 'kayit') {
     const l = await sayfaVeri(() => rpc('ps_kayit_liste', { p_limit: 300 }));
-    const AD = { proje_olustur: 'Proje oluşturuldu', liste_revize: 'Liste revize edildi', proje_durum: 'Proje durumu', proje_sil: 'Proje silindi', kapali_paketten_cikar: 'Kapalı paketten parça çıkarıldı', paket_sil: 'Paket silindi', paket_yeniden_ac: 'Paket yeniden açıldı', kapali_aractan_cikar: 'Kapalı araçtan paket çıkarıldı', arac_yeniden_ac: 'Araç yeniden açıldı', arac_sil: 'Araç silindi', kullanici_ekle: 'Kullanıcı eklendi', kullanici_guncelle: 'Kullanıcı güncellendi', sifre_ayarla: 'Şifre verildi', cihaz_karar: 'Cihaz kararı', cihaz_sil: 'Cihaz kaldırıldı', cihaz_kilidi: 'Cihaz kilidi', sirket_agi: 'Şirket ağı' };
+    const AD = { proje_olustur: 'Proje oluşturuldu', liste_revize: 'Liste revize edildi', proje_durum: 'Proje durumu', proje_sil: 'Proje silindi', kapali_paketten_cikar: 'Kapalı paketten parça çıkarıldı', paket_sil: 'Paket silindi', paket_yeniden_ac: 'Paket yeniden açıldı', kapali_aractan_cikar: 'Kapalı araçtan paket çıkarıldı', arac_yeniden_ac: 'Araç yeniden açıldı', arac_sil: 'Araç silindi', kullanici_ekle: 'Kullanıcı eklendi', kullanici_guncelle: 'Kullanıcı güncellendi', sifre_ayarla: 'Şifre verildi', cihaz_karar: 'Cihaz kararı', cihaz_sil: 'Cihaz kaldırıldı', cihaz_kilidi: 'Cihaz kilidi', sirket_agi: 'Şirket ağı', toplu: 'Toplu ayarı' };
     m.innerHTML = `<p class="soluk">Düzeltmeler ve yönetim işlemleri burada kayıtlıdır (son 300).</p><div class="tablo-kap" style="max-height:none"><table class="tablo"><thead><tr><th>Zaman</th><th>Kişi</th><th>İşlem</th><th>Ayrıntı</th></tr></thead><tbody>
       ${l.map(k => `<tr><td class="kucuk">${tarihSaat(k.zaman)}</td><td>${esc(k.kisi || '')}</td><td>${esc(AD[k.islem] || k.islem)}</td><td class="kucuk">${esc(Object.entries(k.detay || {}).filter(([, v]) => v != null && typeof v !== 'object').map(([a, v]) => a + ': ' + v).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="4" class="soluk">Kayıt yok</td></tr>'}</tbody></table></div>`;
     return;
