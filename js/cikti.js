@@ -2,6 +2,14 @@
 'use strict';
 const Cikti = (() => {
   // ---------- karekod ----------
+  // Poz Etiketi karekodu küçük basıldığı için en küçük sürüm (21×21) hedeflenir: harf-rakam kipi, önce M sonra L düzeltme
+  function qrKucukSvg(metin) {
+    const alnum = /^[0-9A-Z $%*+\-.\/:]+$/.test(metin);
+    for (const ecl of ['M', 'L']) {
+      try { const q = qrcode(1, ecl); q.addData(metin, alnum ? 'Alphanumeric' : 'Byte'); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { /* sığmadı */ }
+    }
+    return qrSvg(metin, 'M');
+  }
   function qrSvg(metin, ecl) {
     qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
     const q = qrcode(0, ecl || 'M');
@@ -18,7 +26,8 @@ const Cikti = (() => {
     for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + 2) * hucre, (r + 2) * hucre, hucre, hucre);
     return c.toDataURL('image/png');
   }
-  const pozKod = (projeNo, poz, sira) => `UCEL|${projeNo}|${poz}|${sira == null ? 'T' : sira}`;
+  // Poz Etiketi karekodu: U:<proje>:<poz>:<sıra|T> (kısa ve harf-rakam kipinde, küçük karekoda sığsın diye). Okuyunca UCEL|… biçimine çevrilir.
+  const pozKod = (projeNo, poz, sira) => `U:${projeNo}:${poz}:${sira == null ? 'T' : sira}`;
   const paketKod = (projeNo, no) => `UCELPK|${projeNo}|${no}`;
   const kapNo = (projeNo, no) => `${projeNo} - P-${String(no).padStart(2, '0')}`;
 
@@ -45,16 +54,30 @@ const Cikti = (() => {
 
   // ---------- Poz Etiketi ----------
   // etiketler: [{projeNo, poz, sira (null=toplu), toplam, ad, profil}]
+  // Excel kalıbından (ETİKET_KALIP.xlsx, SAY 1 sayfası) ölçülen yerleşim: değerler sağa yaslı, x = yazının sağ kenarı
+  const EXCEL_KALIP = { hizala: 'sag', yazi: 'Calibri, Carlito, Arial, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49, ara_x: 0, ara_y: 0, alan_sol: 30,
+    poz_x: 60.1, poz_y: 7.6, poz_boy: 6.22, proje_x: 60.1, proje_y: 19.2, proje_boy: 3.11, imal_x: 60.1, imal_y: 28.75, imal_boy: 3.11, imal_metin: 'TURKEY/KONYA',
+    kontrol_x: 60.1, kontrol_y: 38.5, kontrol_boy: 3.11, kontrol_metin: '', qr_x: 60.1, qr_y: 37.9, qr_mm: 10.6, qr_bosluk: 0.6, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
+  const METIN_ALAN = ['imal_metin', 'kontrol_metin', 'sira_goster', 'hizala', 'yazi'];
   async function pozEtiketleri(etiketler, ayar, secenek) {
-    const a = Object.assign({ kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0,
+    const a = Object.assign({ hizala: 'sol', yazi: 'Arial, Helvetica, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0,
       poz_x: 27, poz_y: 15, poz_boy: 6, proje_x: 27, proje_y: 23.5, proje_boy: 3.8, imal_x: 27, imal_y: 31, imal_boy: 3, imal_metin: '',
-      qr_x: 48, qr_y: 29, qr_mm: 16, sira_goster: true, kaydir_x: 0, kaydir_y: 0 }, ayar || {});
-    for (const k of Object.keys(a)) if (k !== 'imal_metin' && k !== 'sira_goster') { const n = Number(a[k]); a[k] = isFinite(n) ? n : 0; }
+      kontrol_x: 27, kontrol_y: 39, kontrol_boy: 3, kontrol_metin: '', alan_sol: 0, qr_x: 48, qr_y: 29, qr_mm: 16, qr_bosluk: 1.6, sira_goster: true, kaydir_x: 0, kaydir_y: 0 }, ayar || {});
+    for (const k of Object.keys(a)) if (!METIN_ALAN.includes(k)) { const n = Number(a[k]); a[k] = isFinite(n) ? n : 0; }
     a.sutun = Math.max(1, Math.round(a.sutun)); a.satir = Math.max(1, Math.round(a.satir));
+    a.qr_bosluk = Math.max(0, Math.min(a.qr_bosluk, a.qr_mm / 4));
+    const sag = a.hizala === 'sag';
+    a.yazi = String(a.yazi || 'Arial, sans-serif').replace(/[^A-Za-z0-9 ,\-]/g, '') || 'Arial, sans-serif';
     const s = Object.assign({ baslangic: 1, mod: 'hazir', deneme: false }, secenek || {});
     const sayfaBasi = a.sutun * a.satir;
     const L = s.mod === 'tam' ? await logo() : null;
     const yerler = new Array(Math.max(0, s.baslangic - 1)).fill(null).concat(etiketler);
+    // Sağa yaslıda x yazının sağ kenarıdır; satır kutusu üstten başlar (Excel "üste hizala" gibi)
+    // Sağa yaslıda yazı, etiketteki basılı başlıkların üstüne taşmasın diye alan_sol'a kadar sığdırılır (gerekirse küçültülür)
+    const yazi = (x, y, boy, agirlik, icerik) => sag
+      ? `<div data-sig="${Math.max(5, x - a.alan_sol).toFixed(2)}" style="position:absolute;right:${(a.etiket_w - x).toFixed(2)}mm;top:${y}mm;font-size:${boy}mm;font-weight:${agirlik};line-height:1.22;white-space:nowrap;text-align:right">${icerik}</div>`
+      : `<div style="position:absolute;left:${x}mm;top:${y - boy * 0.15}mm;font-size:${boy}mm;font-weight:${agirlik};line-height:1;white-space:nowrap">${icerik}</div>`;
+    const qrSol = sag ? a.qr_x - a.qr_mm : a.qr_x;
     let sayfalar = '';
     for (let p = 0; p < yerler.length; p += sayfaBasi) {
       let icerik = '';
@@ -65,29 +88,33 @@ const Cikti = (() => {
         const kutu = s.deneme || s.mod === 'tam' ? 'outline:0.2mm dashed #999;' : '';
         let ic = '';
         if (s.mod === 'tam') {
-          ic += `<img src="${L}" style="position:absolute;left:3mm;top:2.5mm;height:9mm">
-            <div style="position:absolute;left:3mm;top:${a.poz_y}mm;font-size:2.6mm;color:#555">POZ NO</div>
+          ic += `<img src="${L}" style="position:absolute;left:3mm;top:${sag ? 1.5 : 2.5}mm;height:${sag ? 5 : 9}mm">
+            <div style="position:absolute;left:3mm;top:${a.poz_y + (sag ? 2 : 0)}mm;font-size:2.6mm;color:#555">POZ NO</div>
             <div style="position:absolute;left:3mm;top:${a.proje_y}mm;font-size:2.6mm;color:#555">PROJE</div>
-            <div style="position:absolute;left:3mm;top:${a.imal_y}mm;font-size:2.6mm;color:#555">İMAL YERİ</div>`;
+            <div style="position:absolute;left:3mm;top:${a.imal_y}mm;font-size:2.6mm;color:#555">İMAL YERİ</div>
+            ${sag ? `<div style="position:absolute;left:3mm;top:${a.kontrol_y}mm;font-size:2.6mm;color:#555">KONTROL EDEN</div>` : ''}`;
         }
         if (e) {
           const siraYazi = e.sira == null ? `TOPLU · ${e.toplam} AD` : (a.sira_goster ? `${e.sira}/${e.toplam}` : '');
-          ic += `<div style="position:absolute;left:${a.poz_x}mm;top:${a.poz_y - a.poz_boy * 0.15}mm;font-size:${a.poz_boy}mm;font-weight:800;line-height:1;white-space:nowrap">${esc(e.poz)}<span style="font-size:${Math.max(2.4, a.poz_boy * 0.48)}mm;font-weight:600;margin-left:1.5mm">${esc(siraYazi)}</span></div>
-            <div style="position:absolute;left:${a.proje_x}mm;top:${a.proje_y - a.proje_boy * 0.15}mm;font-size:${a.proje_boy}mm;font-weight:700;line-height:1;white-space:nowrap">${esc(e.projeNo)}</div>
-            ${a.imal_metin ? `<div style="position:absolute;left:${a.imal_x}mm;top:${a.imal_y - a.imal_boy * 0.15}mm;font-size:${a.imal_boy}mm;font-weight:600;line-height:1;white-space:nowrap">${esc(a.imal_metin)}</div>` : ''}
-            <div style="position:absolute;left:${a.qr_x}mm;top:${a.qr_y}mm;width:${a.qr_mm}mm;height:${a.qr_mm}mm;background:#fff;padding:1.6mm;box-sizing:border-box">${qrSvg(pozKod(e.projeNo, e.poz, e.sira), 'M').replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</div>`;
+          ic += yazi(a.poz_x, a.poz_y, a.poz_boy, 800, `${esc(e.poz)}${siraYazi ? `<span style="font-size:${Math.max(0.48, 2.4 / a.poz_boy).toFixed(3)}em;font-weight:600;margin-left:${sag ? 1.2 : 1.5}mm">${esc(siraYazi)}</span>` : ''}`)
+            + yazi(a.proje_x, a.proje_y, a.proje_boy, 700, esc(e.projeNo))
+            + (a.imal_metin ? yazi(a.imal_x, a.imal_y, a.imal_boy, sag ? 700 : 600, esc(a.imal_metin)) : '')
+            + (a.kontrol_metin ? yazi(sag ? Math.min(a.kontrol_x, qrSol - 1) : a.kontrol_x, a.kontrol_y, a.kontrol_boy, 700, esc(a.kontrol_metin)) : '')
+            + `<div style="position:absolute;left:${qrSol}mm;top:${a.qr_y}mm;width:${a.qr_mm}mm;height:${a.qr_mm}mm;background:#fff;padding:${a.qr_bosluk}mm;box-sizing:border-box">${qrKucukSvg(pozKod(e.projeNo, e.poz, e.sira)).replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</div>`;
         } else if (s.deneme) {
-          ic += `<div style="position:absolute;left:${a.poz_x}mm;top:${a.poz_y}mm;font-size:3mm;color:#c00">POZ</div>
-            <div style="position:absolute;left:${a.qr_x}mm;top:${a.qr_y}mm;width:${a.qr_mm}mm;height:${a.qr_mm}mm;outline:0.3mm solid #c00"></div>`;
+          ic += yazi(a.poz_x, a.poz_y, 3, 400, '<span style="color:#c00">POZ</span>')
+            + `<div style="position:absolute;left:${qrSol}mm;top:${a.qr_y}mm;width:${a.qr_mm}mm;height:${a.qr_mm}mm;outline:0.3mm solid #c00"></div>`;
         }
         icerik += `<div style="position:absolute;left:${x}mm;top:${y}mm;width:${a.etiket_w}mm;height:${a.etiket_h}mm;overflow:hidden;${kutu}">${ic}</div>`;
       });
       sayfalar += `<div class="sayfa">${icerik}</div>`;
     }
-    const css = `<style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    const sigdir = `<script>(function(){function s(){var mm=96/25.4;[].forEach.call(document.querySelectorAll('[data-sig]'),function(d){var g=parseFloat(d.getAttribute('data-sig'))*mm,b=parseFloat(d.style.fontSize),n=0;while(d.scrollWidth>g&&n<40){b*=0.95;d.style.fontSize=b+'mm';n++;}});}
+      if(document.fonts&&document.fonts.ready)document.fonts.ready.then(s);document.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);})();<\/script>`;
+    const css = `<style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}body{font-family:${a.yazi};color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       .sayfa{position:relative;width:210mm;height:296.5mm;overflow:hidden;page-break-after:always;break-after:page}.sayfa:last-child{page-break-after:auto;break-after:auto}
       @media screen{body{background:#888}.sayfa{background:#fff;margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.3)}}</style>`;
-    yazdir(css + sayfalar, 'Poz Etiketleri');
+    yazdir(css + sigdir + sayfalar, 'Poz Etiketleri');
     return { sayfa: Math.ceil(yerler.length / sayfaBasi) || 1, etiket: etiketler.length };
   }
 
@@ -312,5 +339,5 @@ const Cikti = (() => {
     return zip.generateAsync({ type: 'blob', compression: 'STORE' });
   }
 
-  return { qrSvg, qrDataUrl, pozKod, paketKod, kapNo, pozEtiketleri, paketKarti, cekiExcel, cekiPdf, cekiVerisi, sevkiyatZip, dosyaAdi, gruplaIcerik, logo };
+  return { EXCEL_KALIP, qrSvg, qrDataUrl, pozKod, paketKod, kapNo, pozEtiketleri, paketKarti, cekiExcel, cekiPdf, cekiVerisi, sevkiyatZip, dosyaAdi, gruplaIcerik, logo };
 })();

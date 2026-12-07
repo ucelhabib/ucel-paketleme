@@ -1,5 +1,5 @@
 /* Üçel Paketleme — service worker: kurulabilir uygulama + kabuk önbelleği. Veri istekleri önbelleğe alınmaz. */
-const SURUM = 'ucel-paketleme-1.1.0';
+const SURUM = 'ucel-paketleme-1.2.0';
 const KABUK = ['./', './index.html', './manifest.json', './js/api.js', './js/liste.js', './js/okuyucu.js', './js/cikti.js', './js/app.js', './vendor/qrcode.js', './ucel-logo.png', './icon-192.png', './icon-512.png', './favicon-32.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SURUM).then(c => c.addAll(KABUK).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(a => Promise.all(a.filter(k => k !== SURUM).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
