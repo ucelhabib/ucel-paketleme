@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.1';
+const SURUM = '1.5.2';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -833,16 +833,25 @@ async function yuklemeSayfa(projeId, aracId) {
     if (await aracSilOnay(av)) is(async () => { await aracTamSil(av); location.hash = '#yukle/' + projeId; });
   };
   $('#kapat').onclick = async () => {
-    await yenile();
+    const kb = $('#kapat'); if (kb.disabled) return; kb.disabled = true;
+    try { await aracKapatAkis(); } finally { kb.disabled = false; }
+  };
+  const aracKapatAkis = async () => {
+    try { await is(yenile); } catch (e) { return; }
     if (!av.paketler.length) return toast('Araçta paket yok.', 'hata');
     if (!av.arac.plaka) return toast('Önce plakayı girin (Araç bilgilerini düzenle).', 'hata');
     const top = av.paketler.reduce((s, x) => s + (x.kalemler || []).reduce((t, k) => t + k.adet * k.birim_kg, 0), 0);
     const fotoSay = av.belgeler.filter(b => b.tur === 'foto').length;
+    // Okutulmadan araca konmuş paket olmasın: projede fabrikada bekleyen (kapalı, araçsız) ve açık paketler hatırlatılır
+    let bekleyen = [], acikSay = 0;
+    try { const pv2 = await rpc('ps_proje_veri', { p_id: projeId }); bekleyen = pv2.paketler.filter(x => x.durum === 'kapali' && !x.arac_id).sort((a, b) => a.no - b.no); acikSay = pv2.paketler.filter(x => x.durum === 'acik' && Number(x.adet) > 0).length; } catch (e) {}
+    const bekleyenUyari = bekleyen.length ? `<div class="uyari turuncu" id="fabrikaUyari"><b>Fabrikada bekleyen ${bekleyen.length} paket var:</b> ${bekleyen.slice(0, 12).map(x => pNo(x.no)).join(', ')}${bekleyen.length > 12 ? ' …' : ''} (${kg(bekleyen.reduce((t, x) => t + (Number(x.kg) || 0), 0))}).<br>Bunlardan bu araca konan varsa önce okutun; okutulmayan paket çeki listesine ve irsaliyeye girmez.</div>` : '';
     const ok = await pencere('Araç kapatılsın mı?', `<p><b>${av.arac.no}. araç · ${esc(av.arac.plaka)}</b><br>${av.paketler.length} paket · ${kg(top)}<br>Paketler: ${av.paketler.map(x => pNo(x.no)).join(', ')}</p>
+      ${bekleyenUyari}${acikSay ? `<div class="uyari sari">Projede kapanmamış ${acikSay} açık paket var; içindeki parçalar bu araca giremez.</div>` : ''}
       ${fotoSay ? '' : '<div class="uyari sari">Hiç fotoğraf eklenmedi.</div>'}${av.arac.muhur_no ? '' : '<div class="uyari sari">Mühür no girilmedi.</div>'}
       <p class="soluk kucuk">Kapattıktan sonra çeki listesi hazırlanır; kantar fişi ve irsaliyeyi muhasebe ekler.</p>`,
       [{ metin: 'Geri dön', tur: 'ikincil', deger: false }, { metin: 'Aracı kapat', tur: 'yesil', deger: true }]);
-    if (ok) is(async () => { await rpc('ps_arac_kapat', { p_arac: aracId }); Ses.ok(); toast('Araç kapandı. Çeki listesi hazır.', 'ok'); location.hash = '#arac/' + aracId; });
+    if (ok) await is(async () => { await rpc('ps_arac_kapat', { p_arac: aracId }); Ses.ok(); toast('Araç kapandı. Çeki listesi hazır.', 'ok'); location.hash = '#arac/' + aracId; }).catch(() => {});
   };
 }
 
