@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.2';
+const SURUM = '1.5.3';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -273,9 +273,9 @@ function kantarFark(a) { return a.durum === 'kapali' && a.kantar_kg != null && a
 async function anaSayfa() {
   const r = S.ben.rol, yon = r === 'yonetici', muh = r === 'muhasebe', sevkci = r !== 'muhasebe';
   const m = cerceve('Paketleme ve Sevkiyat', 'Üçel Yapısal Çelik');
-  const [projeler, araclar, oz, cihaz] = await sayfaVeri(() => Promise.all([
+  const [projeler, araclar, oz, cihaz, yedek] = await sayfaVeri(() => Promise.all([
     rpc('ps_projeler_liste'), rpc('ps_araclar_liste'), rpc('ps_ana_ozet'),
-    yon ? rpc('ps_cihaz_liste').catch(() => null) : null]));
+    yon ? rpc('ps_cihaz_liste').catch(() => null) : null, yon ? rpc('ps_yedek_durum').catch(() => null) : null]));
   const aktif = projeler.filter(p => p.durum === 'aktif'), kapali = projeler.filter(p => p.durum !== 'aktif');
   const tol = Number(S.ayar.kantar_tolerans) || 3;
   const adP = String(S.ben.ad || '').trim().split(/\s+/), ilkAd = adP.length > 1 ? adP.slice(0, -1).join(' ') : adP[0];
@@ -364,7 +364,8 @@ async function anaSayfa() {
       <td>${a.durum !== 'kapali' ? '<span class="rozet turuncu">Yükleniyor</span>' : belgeEksik(a) ? '<span class="rozet turuncu">Belge eksik</span>' : f != null && Math.abs(f) > tol ? `<span class="rozet kirmizi">Kantar %${sayi(f, 1)}</span>` : '<span class="rozet yesil">Tamam</span>'}</td>
       <td class="kucuk soluk">${tarihSaat(a.durum === 'kapali' ? a.kapanis : a.created_at)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="soluk">Henüz sevkiyat yok. Araç yüklenip kapanınca burada görünür.</p>'}</div>`;
   // Yönetici ve sevkiyat ana sayfasında yalnız cihaz onayı uyarısı kalır (yoksa cihaz bekler); diğer işler projenin içinde
-  const cihazUyari = bekleyen ? `<div class="isler"><a class="is sari" href="#yonetim/cihaz"><span><b>${bekleyen} cihaz onay bekliyor.</b></span><b>Cihazlara git →</b></a></div>` : '';
+  const yg = yedek && projeler.length ? yedekGun(yedek.son_indirme) : -1, yedekLazim = yg == null || yg >= 7, dbDolu = yedek && yedek.db_boyut > 350 * 1048576;
+  const cihazUyari = (bekleyen || yedekLazim || dbDolu) ? `<div class="isler">${dbDolu ? `<a class="is kirmizi" href="#yonetim/yedek"><span><b>Veritabanı ${sayi(yedek.db_boyut / 1048576, 0)} MB</b> (sınır 500 MB). Claude'a haber verin.</span><b>Yedek →</b></a>` : ''}${bekleyen ? `<a class="is sari" href="#yonetim/cihaz"><span><b>${bekleyen} cihaz onay bekliyor.</b></span><b>Cihazlara git →</b></a>` : ''}${yedekLazim ? `<a class="is sari" href="#yonetim/yedek"><span>${yg == null ? '<b>Bilgisayara hiç yedek alınmadı.</b>' : `<b>Son yedek ${yg} gün önce alındı.</b> Haftalık yedeği indirin.`}</span><b>Yedeğe git →</b></a>` : ''}</div>` : '';
   m.innerHTML = `<div class="selam"><h1>${selamMetin}</h1></div>
     ${muh ? isHtml + muhGosterge + muhListe : cihazUyari + (projeler.length ? projeKart : baslangic)}`;
   const ps = $('#projeSecim');
@@ -1101,8 +1102,31 @@ async function listeSayfa(projeId) {
 }
 
 // ================= YÖNETİM =================
+const yedekGun = z => z ? Math.floor((Date.now() - new Date(z).getTime()) / 86400000) : null;
+async function yedekIndir() {
+  return is(async () => {
+    toast('Yedek hazırlanıyor…', '', 60000);
+    const v = await rpc('ps_yedek_al');
+    await kutuphane('jszip');
+    const zip = new JSZip();
+    const tarih = new Date().toLocaleDateString('sv-SE');
+    zip.file('veri.json', JSON.stringify(v, null, 1));
+    const eksik = [];
+    let n = 0;
+    for (const d of v.dosyalar || []) {
+      toast(`Dosyalar indiriliyor ${++n}/${v.dosyalar.length}…`, '', 60000);
+      try { zip.file('dosyalar/' + d.yol, await Api.dosyaAl(d.yol)); } catch (e) { eksik.push(d.yol + ' · ' + e.message); }
+    }
+    if (eksik.length) zip.file('ALINAMAYAN DOSYALAR.txt', eksik.join('\r\n'));
+    zip.file('OKU.txt', 'Üçel Paketleme ve Sevkiyat yedeği · ' + tarihSaat(v.zaman) + '\r\nveri.json: bütün tablolar (şifreler hariç). dosyalar/: fotoğraf, kantar fişi, irsaliye.\r\nGerekirse veriler bu dosyadan geri yüklenir; kullanıcılara yeni şifre verilir, cihazlar yeniden onaylanır.');
+    toast('Paketleniyor…', '', 60000);
+    indir(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), `ÜÇEL Paketleme yedek ${tarih}.zip`);
+    await rpc('ps_yedek_indirildi', { p_dosya_sayisi: (v.dosyalar || []).length - eksik.length, p_eksik: eksik.length });
+    toast(eksik.length ? `Yedek indirildi; ${eksik.length} dosya alınamadı.` : 'Yedek indirildi.', eksik.length ? 'hata' : 'ok', 6000);
+  });
+}
 async function yonetimSayfa(sekme) {
-  const sek = [['#yonetim/kullanici', 'Kullanıcılar'], ['#yonetim/cihaz', 'Cihazlar'], ['#yonetim/etiket', 'Etiket ayarı'], ['#yonetim/ayar', 'Genel ayarlar'], ['#yonetim/kayit', 'İşlem kaydı']];
+  const sek = [['#yonetim/kullanici', 'Kullanıcılar'], ['#yonetim/cihaz', 'Cihazlar'], ['#yonetim/etiket', 'Etiket ayarı'], ['#yonetim/ayar', 'Genel ayarlar'], ['#yonetim/yedek', 'Yedek'], ['#yonetim/kayit', 'İşlem kaydı']];
   const m = cerceve('Yönetim', 'Paketleme ve Sevkiyat', sek, '#yonetim/' + sekme);
   if (sekme === 'kullanici') {
     const l = await sayfaVeri(() => rpc('ps_kullanicilar'));
@@ -1224,9 +1248,26 @@ async function yonetimSayfa(sekme) {
     $('#tk').onclick = () => is(async () => { const t = parseFloat($('#tol').value); if (!(t > 0)) return toast('Geçerli bir yüzde girin.', 'hata'); await rpc('ps_ayar_kaydet', { p_key: 'kantar_tolerans', p_value: t }); S.ayar.kantar_tolerans = t; toast('Kaydedildi', 'ok'); });
     return;
   }
+  if (sekme === 'yedek') {
+    const d = await sayfaVeri(() => rpc('ps_yedek_durum'));
+    const TUR = { gunluk: 'Günlük', haftalik: 'Haftalık', elle: 'İndirmede' };
+    const gun = yedekGun(d.son_indirme);
+    m.innerHTML = `<div class="kart"><h3 style="margin-top:0">Bilgisayara yedek</h3>
+      <p>Bütün veriler (projeler, pozlar, paketler, araçlar, işlem kaydı) ve fotoğraf, kantar fişi, irsaliye dosyaları tek zip olarak indirilir. Haftada bir indirip <b>ÜÇEL CLAUDE › Yedek</b> klasörüne koyun.</p>
+      <p>Son indirme: <b>${d.son_indirme ? tarihSaat(d.son_indirme) + ' · ' + esc(d.son_indiren || '') : 'hiç indirilmedi'}</b>${gun != null && gun >= 7 ? ` <span class="rozet sari">${gun} gün önce</span>` : ''}</p>
+      <button class="btn turuncu buyuk" id="yedekIndir">⬇ Yedeği indir</button>
+      <p class="soluk kucuk" style="margin-bottom:0">Fotoğraflar çoğaldıkça dosya büyür; indirmeyi tabletten değil bilgisayardan yapın.</p></div>
+      ${d.db_boyut > 350 * 1048576 ? `<div class="uyari kirmizi">Veritabanı ${sayi(d.db_boyut / 1048576, 0)} MB (ücretsiz sınır 500 MB). Claude'a haber verin.</div>` : ''}
+      <div class="kart"><h3 style="margin-top:0">Sunucudaki otomatik yedekler</h3>
+      <p class="soluk kucuk">Her gece 23:30'da alınır: son 7 gün ve cuma günleri son 8 hafta saklanır. Yanlış silme olursa bu yedeklerden geri dönülebilir (dosyalar hariç, yalnız veriler).</p>
+      ${d.otomatik.length ? `<div class="tablo-kap"><table class="tablo"><thead><tr><th>Zaman</th><th>Tür</th><th class="sayi">Boyut</th></tr></thead><tbody>
+      ${d.otomatik.map(y => `<tr><td>${tarihSaat(y.zaman)}</td><td>${TUR[y.tur] || esc(y.tur)}</td><td class="sayi">${sayi((y.boyut || 0) / 1024, 0)} KB</td></tr>`).join('')}</tbody></table></div>` : '<p class="soluk">Henüz otomatik yedek yok; ilki bu gece alınacak.</p>'}</div>`;
+    $('#yedekIndir').onclick = async () => { const b = $('#yedekIndir'); b.disabled = true; const h0 = location.hash; try { await yedekIndir(); if (location.hash === h0) yonetimSayfa('yedek').catch(() => {}); } catch (e) {} finally { b.disabled = false; } };
+    return;
+  }
   if (sekme === 'kayit') {
     const l = await sayfaVeri(() => rpc('ps_kayit_liste', { p_limit: 300 }));
-    const AD = { proje_olustur: 'Proje oluşturuldu', liste_revize: 'Liste revize edildi', proje_durum: 'Proje durumu', proje_sil: 'Proje silindi', kapali_paketten_cikar: 'Kapalı paketten parça çıkarıldı', paket_sil: 'Paket silindi', paket_yeniden_ac: 'Paket yeniden açıldı', kapali_aractan_cikar: 'Kapalı araçtan paket çıkarıldı', arac_yeniden_ac: 'Araç yeniden açıldı', arac_sil: 'Araç silindi', kullanici_ekle: 'Kullanıcı eklendi', kullanici_guncelle: 'Kullanıcı güncellendi', sifre_ayarla: 'Şifre verildi', cihaz_karar: 'Cihaz kararı', cihaz_sil: 'Cihaz kaldırıldı', cihaz_kilidi: 'Cihaz kilidi', sirket_agi: 'Şirket ağı', toplu: 'Toplu ayarı' };
+    const AD = { yedek_indir: 'Yedek indirildi', proje_olustur: 'Proje oluşturuldu', liste_revize: 'Liste revize edildi', proje_durum: 'Proje durumu', proje_sil: 'Proje silindi', kapali_paketten_cikar: 'Kapalı paketten parça çıkarıldı', paket_sil: 'Paket silindi', paket_yeniden_ac: 'Paket yeniden açıldı', kapali_aractan_cikar: 'Kapalı araçtan paket çıkarıldı', arac_yeniden_ac: 'Araç yeniden açıldı', arac_sil: 'Araç silindi', kullanici_ekle: 'Kullanıcı eklendi', kullanici_guncelle: 'Kullanıcı güncellendi', sifre_ayarla: 'Şifre verildi', cihaz_karar: 'Cihaz kararı', cihaz_sil: 'Cihaz kaldırıldı', cihaz_kilidi: 'Cihaz kilidi', sirket_agi: 'Şirket ağı', toplu: 'Toplu ayarı' };
     m.innerHTML = `<p class="soluk">Düzeltmeler ve yönetim işlemleri burada kayıtlıdır (son 300).</p><div class="tablo-kap" style="max-height:none"><table class="tablo"><thead><tr><th>Zaman</th><th>Kişi</th><th>İşlem</th><th>Ayrıntı</th></tr></thead><tbody>
       ${l.map(k => `<tr><td class="kucuk">${tarihSaat(k.zaman)}</td><td>${esc(k.kisi || '')}</td><td>${esc(AD[k.islem] || k.islem)}</td><td class="kucuk">${esc(Object.entries(k.detay || {}).filter(([, v]) => v != null && typeof v !== 'object').map(([a, v]) => a + ': ' + v).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="4" class="soluk">Kayıt yok</td></tr>'}</tbody></table></div>`;
     return;
