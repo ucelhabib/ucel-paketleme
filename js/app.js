@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.4.0';
+const SURUM = '1.5.0';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -202,6 +202,8 @@ function cerceve(baslik, altBaslik, sekmeler, aktif) {
   const b = S.ben;
   kok().innerHTML = `<header class="ust"><div class="logo" onclick="location.hash='#'"><img src="ucel-logo.png" alt="Üçel"></div>
     <div class="baslik">${esc(baslik)}<small>${esc(altBaslik || 'Paketleme ve Sevkiyat')} · v${SURUM}</small></div><div class="bosluk"></div>
+    <nav class="ust-git">${(() => { const hs = (location.hash || '#').split('/')[0] || '#'; return [['#', '🏠', 'Ana sayfa'], ['#araclar', '🚚', 'Sevkiyatlar'], ...(b.rol === 'yonetici' ? [['#yonetim', '⚙️', 'Yönetim']] : [])]
+      .map(([h, i, t]) => `<a href="${h}" class="${(hs === h || (h === '#' && hs === '')) ? 'aktif' : ''}"><span>${i}</span><b>${t}</b></a>`).join(''); })()}</nav>
     <div class="saat" id="saat"></div>
     <div class="kisi">${esc(b.ad)}<br><small>${ROL_AD[b.rol] || b.rol}</small></div>
     <button class="ikon" id="menuBtn" title="Menü">☰</button></header>
@@ -212,16 +214,14 @@ function cerceve(baslik, altBaslik, sekmeler, aktif) {
   return $('#icerik');
 }
 function menu() {
-  const yon = S.ben.rol === 'yonetici';
   pencere(S.ben.ad, `<p class="soluk">${esc(S.ben.eposta)} · ${ROL_AD[S.ben.rol]}<br>Cihaz: ${esc(cihazAd())}<br>Sürüm ${SURUM}</p>
     <div style="display:grid;gap:8px">
-      <button class="btn ikincil" data-g="#">Ana sayfa</button>
-      <button class="btn ikincil" data-g="#araclar">Tüm araçlar / sevkiyatlar</button>
-      ${yon ? '<button class="btn ikincil" data-g="#yonetim">Yönetim (kullanıcı, cihaz, etiket)</button>' : ''}
+      <button class="btn ikincil" data-k="guncel">🔄 Güncellemeyi denetle</button>
       <button class="btn ikincil" data-k="sifre">Şifremi değiştir</button>
       <button class="btn kirmizi" data-k="cikis">Çıkış yap</button></div>`, [{ metin: 'Kapat', tur: 'ikincil', deger: null }], (p, bitir) => {
     $$('[data-g]', p).forEach(b => b.onclick = () => { bitir(null); location.hash = b.dataset.g; });
     $('[data-k=sifre]', p).onclick = () => { bitir(null); sifreEkrani(false); };
+    $('[data-k=guncel]', p).onclick = () => { bitir(null); elleDenetle(); };
     $('[data-k=cikis]', p).onclick = async () => { bitir(null); await Api.cikis(); girisEkrani(); };
   });
 }
@@ -238,13 +238,14 @@ function yonlendir() {
   try {
     switch (h[0]) {
       case '': return anaSayfa();
-      case 'proje': return projeSayfa(h[1], h[2] || 'ozet');
-      case 'paketle': return paketlemeSayfa(h[1], h[2]);
-      case 'yukle': return yuklemeSayfa(h[1], h[2]);
-      case 'paket': return paketSayfa(h[1]);
+      // Muhasebe yalnız sevkiyat (araç) ekranlarını görür; Poz Etiketi basımı yalnız yöneticide
+      case 'proje': return r === 'muhasebe' ? araclarSayfa() : projeSayfa(h[1], h[2] || 'ozet');
+      case 'paketle': return r === 'muhasebe' ? araclarSayfa() : paketlemeSayfa(h[1], h[2]);
+      case 'yukle': return r === 'muhasebe' ? araclarSayfa() : yuklemeSayfa(h[1], h[2]);
+      case 'paket': return r === 'muhasebe' ? araclarSayfa() : paketSayfa(h[1]);
       case 'arac': return aracSayfa(h[1]);
       case 'araclar': return araclarSayfa(h[1]);
-      case 'etiket': return etiketSayfa(h[1]);
+      case 'etiket': return r === 'yonetici' ? etiketSayfa(h[1]) : anaSayfa();
       case 'liste': return r === 'yonetici' ? listeSayfa(h[1]) : anaSayfa();
       case 'yonetim': return r === 'yonetici' ? yonetimSayfa(h[1] || 'kullanici') : anaSayfa();
       default: return anaSayfa();
@@ -322,7 +323,7 @@ async function anaSayfa() {
     return `<div class="psatir" data-p="${p.id}">
       <div class="pbas"><div class="pno">${esc(p.no)}</div><div class="pad"><b>${esc(p.ad || '')}</b><span>${esc(p.musteri || '')}</span></div></div>
       <div class="pdurum">${ilerlemeCubugu(p)}<div class="kucuk soluk">Paket ${yuz(p.paket_kg)} · Sevk ${yuz(p.sevk_kg)} · Kalan ${ton(Math.max(0, t - p.paket_kg))} · ${p.paket_sayisi} paket, ${p.arac_sayisi} araç</div></div>
-      <div class="pdug">${p.durum === 'aktif' && sevkci ? `<button class="btn turuncu kucukb" data-g="#paketle/${p.id}">📦 Paketle</button><button class="btn kucukb" data-g="#yukle/${p.id}">🚚 Yükle</button><button class="btn ikincil kucukb" data-g="#etiket/${p.id}" title="Poz Etiketi bas">🏷️</button>` : ''}<button class="btn ikincil kucukb" data-g="#proje/${p.id}">Aç</button></div></div>`;
+      <div class="pdug">${p.durum === 'aktif' && sevkci ? `<button class="btn turuncu kucukb" data-g="#paketle/${p.id}">📦 Paketle</button><button class="btn kucukb" data-g="#yukle/${p.id}">🚚 Yükle</button>${yon ? `<button class="btn ikincil kucukb" data-g="#etiket/${p.id}" title="Poz Etiketi bas">🏷️</button>` : ''}` : ''}<button class="btn ikincil kucukb" data-g="#proje/${p.id}">Aç</button></div></div>`;
   }).join('');
   const projeKart = `<div class="kart"><div class="satir ara bolum-bas"><h2>Aktif projeler</h2>${yon ? `<button class="btn turuncu kucukb" data-g="#liste">+ Yeni proje</button>` : ''}</div>
     ${aktif.length ? satirlar(aktif) + `<div class="lejant"><span><b style="background:var(--yesil)"></b>Sevk edildi</span><span><b style="background:var(--lacivert)"></b>Pakette, fabrikada</span><span><b style="background:#8fb3d9"></b>Açık pakette</span><span><b style="background:#e8edf2"></b>Paketlenmedi</span></div>` : `<p class="soluk">Aktif proje yok.</p>`}
@@ -333,11 +334,11 @@ async function anaSayfa() {
     ${oz.son_paketler.map(k => `<tr class="tik" data-g="#paket/${k.id}"><td class="kalin">${esc(k.proje_no)} · ${pNo(k.no)}</td><td class="sayi">${sayi(k.adet)} parça</td><td class="sayi">${kg(k.kg)}</td>
       <td>${k.arac_no ? `<span class="rozet ${k.arac_durum === 'kapali' ? 'yesil' : 'turuncu'}">${k.arac_no}. araç</span>` : '<span class="rozet">Fabrikada</span>'}</td><td class="kucuk soluk">${tarihSaat(k.kapanis)}</td></tr>`).join('')}
     </tbody></table></div>` : '<p class="soluk">Henüz paket yok.</p>'}</div>`;
-  const sonArac = araclar.slice(0, 5);
+  const sonArac = araclar.slice(0, 5), sevkOnly = r === 'sevkiyat';
   const sonSevk = `<div class="kart"><div class="satir ara bolum-bas"><h2>Son sevkiyatlar</h2>${araclar.length ? `<a href="#araclar" class="kucuk">Tümü (${araclar.length}) →</a>` : ''}</div>${sonArac.length ? `<div class="tablo-sade-kap"><table class="tablo sade"><tbody>
     ${sonArac.map(a => { const f = kantarFark(a); return `<tr class="tik" data-g="#arac/${a.id}"><td class="kalin">${esc(a.proje_no)} · ${a.no}. araç</td><td>${esc(a.plaka || '—')}</td><td class="sayi">${kg(a.kg)}</td>
-      <td>${a.durum === 'kapali' ? (f != null ? `<span class="rozet ${Math.abs(f) > tol ? 'kirmizi' : 'yesil'}">Kantar %${sayi(f, 1)}</span>` : '<span class="rozet yesil">Sevk edildi</span>') : '<span class="rozet turuncu">Yükleniyor</span>'}</td>
-      <td class="kucuk soluk">${tarihSaat(a.kapanis || a.created_at)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="soluk">Henüz araç yok.</p>'}</div>`;
+      <td>${a.durum === 'kapali' ? (f != null && !sevkOnly ? `<span class="rozet ${Math.abs(f) > tol ? 'kirmizi' : 'yesil'}">Kantar %${sayi(f, 1)}</span>` : '<span class="rozet yesil">Sevk edildi</span>') : '<span class="rozet turuncu">Yükleniyor</span>'}</td>
+      <td class="kucuk soluk">${tarihSaat(a.durum === 'kapali' ? a.kapanis : a.created_at)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="soluk">Henüz araç yok.</p>'}</div>`;
 
   // --- hiç proje yoksa: başlangıç adımları ---
   const baslangic = `<div class="kart"><h2 style="margin-top:0">Nasıl çalışır?</h2><ol class="adimlar">
@@ -347,9 +348,20 @@ async function anaSayfa() {
       <li><b>Araca yükle</b><span>Paket Kartları araca okutulur, araç kapanır. Muhasebe kantar, irsaliye ve çeki listesini alır.</span></li></ol>
       ${yon ? '' : '<p class="soluk">Yönetici proje açınca burada görünür.</p>'}</div>`;
 
+  // Muhasebe: yalnız sevkiyat göstergeleri ve araç listesi
+  const kapaliAraclar = araclar.filter(a => a.durum === 'kapali');
+  const muhGosterge = `<div class="gostergeler" style="grid-template-columns:repeat(4,1fr)">
+    ${kutu('Sevk edilen araç', sayi(kapaliAraclar.length), ton(kapaliAraclar.reduce((x, a) => x + (Number(a.kg) || 0), 0)), 'yesil')}
+    ${kutu('Bu hafta sevk', ton(oz.hafta_sevk_kg), `${oz.hafta_arac} araç`)}
+    ${kutu('Belgesi eksik araç', sayi(kapaliAraclar.filter(belgeEksik).length), 'kantar / irsaliye', 'turuncu')}
+    ${kutu('Kantar farkı sınır dışı', sayi(kapaliAraclar.filter(a => { const f = kantarFark(a); return f != null && Math.abs(f) > tol; }).length), `sınır %${sayi(tol, 0)}`, 'mavi')}</div>`;
+  const muhListe = `<div class="kart"><div class="satir ara bolum-bas"><h2>Sevkiyatlar</h2><a href="#araclar" class="kucuk">Tümü ve süzgeç →</a></div>${araclar.length ? `<div class="tablo-sade-kap"><table class="tablo sade"><tbody>
+    ${araclar.slice(0, 12).map(a => { const f = kantarFark(a), b = a.belge || {}; return `<tr class="tik" data-g="#arac/${a.id}"><td class="kalin">${esc(a.proje_no)} · ${a.no}. araç</td><td>${esc(a.plaka || '—')}</td><td class="sayi">${kg(a.kg)}</td>
+      <td>${a.durum !== 'kapali' ? '<span class="rozet turuncu">Yükleniyor</span>' : belgeEksik(a) ? '<span class="rozet turuncu">Belge eksik</span>' : f != null && Math.abs(f) > tol ? `<span class="rozet kirmizi">Kantar %${sayi(f, 1)}</span>` : '<span class="rozet yesil">Tamam</span>'}</td>
+      <td class="kucuk soluk">${tarihSaat(a.durum === 'kapali' ? a.kapanis : a.created_at)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="soluk">Henüz sevkiyat yok. Araç yüklenip kapanınca burada görünür.</p>'}</div>`;
   m.innerHTML = `<div class="selam"><h1>${selamMetin}</h1></div>
     ${isHtml}
-    ${projeler.length ? (muh ? gosterge + `<div class="iki-kolon">${sonSevk}${sonPaket}</div>` + projeKart : gosterge + projeKart + `<div class="iki-kolon">${sonPaket}${sonSevk}</div>`) : baslangic}`;
+    ${muh ? muhGosterge + muhListe : projeler.length ? gosterge + projeKart + `<div class="iki-kolon">${sonPaket}${sonSevk}</div>` : baslangic}`;
   $$('[data-g]', m).forEach(e => e.onclick = ev => { ev.stopPropagation(); location.hash = e.dataset.g; });
   $$('[data-p]', m).forEach(k => k.onclick = () => location.hash = '#proje/' + k.dataset.p);
 }
@@ -374,7 +386,7 @@ async function projeSayfa(id, sekme) {
       ${r !== 'muhasebe' && aktif ? `<div class="karo">
         <button class="turuncu" onclick="location.hash='#paketle/${id}'"><b>📦 Paketleme</b><span>Poz Etiketlerini okut, paketi bitir, Paket Kartını bas</span></button>
         <button onclick="location.hash='#yukle/${id}'"><b>🚚 Yükleme</b><span>Paket Kartlarını araca okut, aracı kapat</span></button>
-        <button onclick="location.hash='#etiket/${id}'"><b>🏷️ Poz Etiketi bas</b><span>A4 etiket sayfasına yazdır</span></button></div>` : ''}
+        ${r === 'yonetici' ? `<button onclick="location.hash='#etiket/${id}'"><b>🏷️ Poz Etiketi bas</b><span>A4 etiket sayfasına yazdır</span></button>` : ''}</div>` : ''}
       <div class="kart"><h3 style="margin-top:0">Tonaj durumu</h3>${projeOzetSayilar(ozet)}${ilerlemeCubugu(ozet)}
         <div class="lejant"><span><b style="background:var(--yesil)"></b>Sevk edildi</span><span><b style="background:var(--lacivert)"></b>Pakette</span><span><b style="background:#8fb3d9"></b>Açık pakette</span><span><b style="background:#e8edf2"></b>Kalan</span></div></div>
       ${acikPaket.length ? `<div class="uyari mavi"><b>${acikPaket.length} açık paket var.</b> İçindeki ${sayi(acikPaket.reduce((a, x) => a + x.adet, 0))} parça henüz listeden düşmedi. ${r !== 'muhasebe' ? `<a href="#paketle/${id}">Paketlemeye git</a>` : ''}</div>` : ''}
@@ -388,9 +400,9 @@ async function projeSayfa(id, sekme) {
   if (sekme === 'pozlar') {
     m.innerHTML = `<div class="satir ara"><div class="satir"><input type="text" id="ara" placeholder="Poz, mal cinsi veya profil ara" style="max-width:280px">
         <select id="suz" style="max-width:200px"><option value="">Hepsi (${v.pozlar.length})</option><option value="eksik">Eksik olanlar</option><option value="tamam">Tamamlananlar</option><option value="toplu">Toplu pozlar</option></select></div>
-        <div class="satir">${r !== 'muhasebe' ? `<button class="btn ikincil" onclick="location.hash='#etiket/${id}'">🏷️ Poz Etiketi bas</button>` : ''}</div></div>
+        <div class="satir">${r === 'yonetici' ? `<button class="btn ikincil" onclick="location.hash='#etiket/${id}'">🏷️ Poz Etiketi bas</button>` : ''}</div></div>
       <p class="soluk kucuk"><b>Toplu</b> işaretlenen poza tek Poz Etiketi basılır, okutunca adet sorulur. Hangi parçaların toplu gideceğine siz karar verirsiniz: tek tek kutudan, mal cinsine göre ya da aramayla süzüp topluca. Paketlenmeye başlanmış pozun ayarı değişmez.</p>
-      ${r !== 'muhasebe' && aktif ? `<details class="kart" id="topluPanel" style="padding:10px 14px"><summary class="kalin" style="cursor:pointer">Toplu ayarı: mal cinsine göre / görünenlere</summary><div id="topluGrup" style="margin-top:10px"></div>
+      ${r === 'yonetici' && aktif ? `<details class="kart" id="topluPanel" style="padding:10px 14px"><summary class="kalin" style="cursor:pointer">Toplu ayarı: mal cinsine göre / görünenlere</summary><div id="topluGrup" style="margin-top:10px"></div>
         <div class="satir" style="margin-top:10px"><span class="soluk kucuk">Arama ve süzgece uyan <b id="gorunenSay">0</b> poz:</span><button class="btn ikincil kucukb" id="gorTop">Görünenleri toplu yap</button><button class="btn ikincil kucukb" id="gorTek">Görünenleri tekil yap</button></div></details>` : ''}
       <div class="tablo-kap"><table class="tablo"><thead><tr><th>Poz</th><th>Mal cinsi</th><th>Profil</th><th class="sayi">Boy</th><th class="sayi">Birim kg</th><th class="sayi">Adet</th><th class="sayi">Paketli</th><th class="sayi">Sevk</th><th>Paketler</th><th>Toplu</th></tr></thead><tbody id="pozGovde"></tbody></table></div>`;
     const gorunenler = () => {
@@ -431,7 +443,7 @@ async function projeSayfa(id, sekme) {
           <td class="sayi">${sayi(o.birim_kg, 1)}</td><td class="sayi">${o.adet}</td>
           <td class="sayi"><span class="rozet ${o.paketli >= o.adet ? 'yesil' : o.paketli ? 'sari' : ''}">${o.paketli}</span>${o.acikta ? ` <span class="rozet mavi">+${o.acikta}</span>` : ''}</td>
           <td class="sayi">${o.sevk || ''}</td><td class="kucuk">${(o.paketler || []).sort((a, b) => a - b).map(n => pNo(n)).join(', ')}</td>
-          <td><input type="checkbox" data-t="${o.id}" ${o.toplu ? 'checked' : ''} ${(r === 'muhasebe' || o.paketli || o.acikta || !aktif) ? 'disabled' : ''}></td></tr>`).join('') || '<tr><td colspan="10" class="soluk">Kayıt yok</td></tr>';
+          <td><input type="checkbox" data-t="${o.id}" ${o.toplu ? 'checked' : ''} ${(r !== 'yonetici' || o.paketli || o.acikta || !aktif) ? 'disabled' : ''}></td></tr>`).join('') || '<tr><td colspan="10" class="soluk">Kayıt yok</td></tr>';
       $$('[data-t]').forEach(c => c.onchange = async () => {
         try { await rpc('ps_toplu', { p_poz_id: c.dataset.t, p_toplu: c.checked }); const o = v.pozlar.find(x => x.id === c.dataset.t); o.toplu = c.checked; toast(o.poz + (c.checked ? ' toplu yapıldı' : ' tekil yapıldı'), 'ok'); grupCiz(); }
         catch (e) { c.checked = !c.checked; toast(e.message, 'hata'); }
@@ -481,7 +493,7 @@ async function projeSayfa(id, sekme) {
 
 function aracTablosu(araclar, projeGoster) {
   if (!araclar.length) return '<div class="kart soluk">Henüz araç yok.</div>';
-  return `<div class="tablo-kap"><table class="tablo"><thead><tr>${projeGoster ? '<th>Proje</th>' : ''}<th>Araç</th><th>Plaka</th><th>Durum</th><th class="sayi">Paket</th><th class="sayi">Hesaplanan</th><th class="sayi">Kantar</th><th>Belgeler</th><th>Tarih</th></tr></thead><tbody>
+  return `<div class="tablo-kap"><table class="tablo"><thead><tr>${projeGoster ? '<th>Proje</th>' : ''}<th>Araç</th><th>Plaka</th><th>Durum</th><th class="sayi">Paket</th><th class="sayi">Hesaplanan</th>${S.ben.rol === 'sevkiyat' ? '' : '<th class="sayi">Kantar</th>'}<th>Belgeler</th><th>Tarih</th></tr></thead><tbody>
     ${araclar.map(a => {
       const b = a.belge || {};
       const fark = a.kantar_kg != null && a.kg > 0 ? (a.kantar_kg - a.kg) / a.kg * 100 : null;
@@ -489,16 +501,16 @@ function aracTablosu(araclar, projeGoster) {
       return `<tr class="tik" data-arac="${a.id}">${projeGoster ? `<td class="kalin">${esc(a.proje_no)}</td>` : ''}<td class="kalin">${a.no}. araç</td><td>${esc(a.plaka || '—')}${a.dorse_plaka ? '<br><span class="soluk kucuk">' + esc(a.dorse_plaka) + '</span>' : ''}</td>
         <td>${a.durum === 'kapali' ? '<span class="rozet yesil">Sevk edildi</span>' : '<span class="rozet turuncu">Yükleniyor</span>'}</td>
         <td class="sayi">${a.paket_sayisi}</td><td class="sayi">${kg(a.kg)}</td>
-        <td class="sayi">${a.kantar_kg != null ? kg(a.kantar_kg) + `<br><span class="rozet ${Math.abs(fark) > tol ? 'kirmizi' : 'yesil'}">%${sayi(fark, 1)}</span>` : '<span class="soluk">—</span>'}</td>
-        <td class="kucuk">${b.foto ? '📷 ' + b.foto : ''} ${b.kantar ? '⚖️' : '<span class="soluk">kantar yok</span>'} ${b.irsaliye ? '📄' : '<span class="soluk">irsaliye yok</span>'}</td>
-        <td class="kucuk">${tarihSaat(a.kapanis || a.created_at)}</td></tr>`;
+        ${S.ben.rol === 'sevkiyat' ? '' : `<td class="sayi">${a.kantar_kg != null ? kg(a.kantar_kg) + `<br><span class="rozet ${Math.abs(fark) > tol ? 'kirmizi' : 'yesil'}">%${sayi(fark, 1)}</span>` : '<span class="soluk">—</span>'}</td>`}
+        <td class="kucuk">${b.foto ? '📷 ' + b.foto : ''} ${S.ben.rol === 'sevkiyat' ? '' : `${b.kantar ? '⚖️' : '<span class="soluk">kantar yok</span>'} ${b.irsaliye ? '📄' : '<span class="soluk">irsaliye yok</span>'}`}</td>
+        <td class="kucuk">${tarihSaat(a.durum === 'kapali' ? a.kapanis : a.created_at)}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
 
 async function araclarSayfa(ilkSuz) {
   const m = cerceve('Araçlar ve sevkiyatlar', 'Tüm projeler');
   const l = await sayfaVeri(() => rpc('ps_araclar_liste'));
-  m.innerHTML = `<div class="satir ara"><h1>Araçlar</h1><select id="suz" style="max-width:240px"><option value="">Hepsi (${l.length})</option><option value="eksik">Kantar veya irsaliyesi eksik</option><option value="yukleniyor">Yükleniyor</option><option value="kapali">Sevk edildi</option></select></div><div id="tbl"></div>`;
+  m.innerHTML = `<div class="satir ara"><h1>Araçlar</h1><select id="suz" style="max-width:240px"><option value="">Hepsi (${l.length})</option>${S.ben.rol === 'sevkiyat' ? '' : '<option value="eksik">Kantar veya irsaliyesi eksik</option>'}<option value="yukleniyor">Yükleniyor</option><option value="kapali">Sevk edildi</option></select></div><div id="tbl"></div>`;
   const ciz = () => {
     const s = $('#suz').value;
     $('#tbl').innerHTML = aracTablosu(l.filter(a => !s || (s === 'eksik' && a.durum === 'kapali' && (!(a.belge || {}).kantar || !(a.belge || {}).irsaliye || a.kantar_kg == null)) || a.durum === s), true);
@@ -603,7 +615,7 @@ async function paketlemeSayfa(projeId, paketId) {
     <div id="okut" style="margin-top:12px"></div>
     <p class="soluk kucuk">El okuyucuyla okutabilir, kamerayı açabilir ya da elle yazabilirsiniz (ör. <b>CP/49 3</b> → CP/49 pozunun 3. parçası; toplu poz için sadece poz yazın).</p>
     <h3>Paketteki parçalar</h3><div id="liste"></div>
-    <div class="alt-cubuk"><button class="btn ikincil" id="geri">Paketlerden çık</button><button class="btn yesil buyuk" id="bitir">✓ Paket bitti</button></div>`;
+    <div class="alt-cubuk"><button class="btn ikincil" id="geri">Paketlerden çık</button>${S.ben.rol === 'yonetici' ? '<button class="btn duz kucuk" id="tumSil">Paketi sil</button>' : ''}<button class="btn yesil buyuk" id="bitir">✓ Paket bitti</button></div>`;
   const ciz = () => {
     const adet = pv.icerik.reduce((a, x) => a + x.adet, 0), top = pv.icerik.reduce((a, x) => a + x.adet * x.birim_kg, 0);
     $('#sayac').textContent = adet; $('#sayacKg').textContent = 'parça · ' + kg(top);
@@ -642,6 +654,10 @@ async function paketlemeSayfa(projeId, paketId) {
   });
   ciz();
   $('#geri').onclick = () => { location.hash = '#paketle/' + projeId; };
+  const ts = $('#tumSil'); if (ts) ts.onclick = async () => {
+    const n = pv.icerik.reduce((a, x) => a + x.adet, 0);
+    if (await onayla('Paket silinsin mi?', `Bu paket ${n ? `ve içine okutulan <b>${n} parça</b> ` : ''}silinecek; parçalar paketlenmemiş listeye döner. İşlem kayda geçer.`, 'Sil', 'kirmizi')) is(async () => { await rpc('ps_paket_sil', { p_paket: paketId }); location.hash = '#paketle/' + projeId; });
+  };
   $('#bitir').onclick = async () => {
     await yenile();
     const adet = pv.icerik.reduce((a, x) => a + x.adet, 0);
@@ -688,9 +704,11 @@ async function paketSayfa(id) {
     </tbody></table></div>
     ${r === 'yonetici' && pk.durum === 'kapali' ? `<div class="kart" style="margin-top:14px"><h3 style="margin-top:0">Yönetici düzeltmesi</h3>
       <p class="soluk kucuk">Paketi yeniden açarsanız parça ekleyip çıkarabilirsiniz; numarası aynı kalır. Değişiklikler kayda geçer.</p>
+      ${pk.arac_id ? `<div class="uyari sari">Bu paket araçta. Düzeltmek ya da silmek için önce araçtan çıkarın. <button class="btn ikincil kucuk" id="pcik">Araçtan çıkar</button></div>` : ''}
       <div class="satir"><button class="btn ikincil" id="yac" ${pk.arac_id ? 'disabled title="Paket araçta"' : ''}>Paketi yeniden aç</button>
       <button class="btn kirmizi" id="psil" ${pk.arac_id ? 'disabled title="Paket araçta"' : ''}>Paketi sil (parçalar listeye döner)</button></div></div>` : ''}`;
   const kb = $('#kart'); if (kb) kb.onclick = () => is(() => paketKartiBas(v));
+  const pc = $('#pcik'); if (pc) pc.onclick = async () => { if (await onayla('Paket araçtan çıkarılsın mı?', `${Cikti.kapNo(pr.no, pk.no)} araçtan çıkarılacak, fabrikada bekleyen paketlere döner. Aracın çeki listesi ve ağırlığı değişir; kayda geçer.`, 'Çıkar')) is(async () => { await rpc('ps_arac_paket_cikar', { p_arac: pk.arac_id, p_paket: id }); paketSayfa(id); }); };
   const y = $('#yac'); if (y) y.onclick = async () => { if (await onayla('Paket yeniden açılsın mı?', `${Cikti.kapNo(pr.no, pk.no)} yeniden açılacak. Düzeltmeden sonra tekrar kapatıp Paket Kartını yeniden basın.`)) is(async () => { await rpc('ps_paket_yeniden_ac', { p_paket: id }); location.hash = '#paketle/' + pr.id + '/' + id; }); };
   const s = $('#psil'); if (s) s.onclick = async () => { if (await onayla('Paket silinsin mi?', `${Cikti.kapNo(pr.no, pk.no)} silinecek, içindeki ${adet} parça paketlenmemiş listeye döner. Paketin üzerindeki kart geçersiz olur.`, 'Sil', 'kirmizi')) is(async () => { await rpc('ps_paket_sil', { p_paket: id }); location.hash = '#proje/' + pr.id + '/paketler'; }); };
 }
@@ -788,12 +806,8 @@ async function yuklemeSayfa(projeId, aracId) {
     if (bilgi) is(async () => { await rpc('ps_arac_bilgi', { p_arac: aracId, p_bilgi: bilgi }); await yenile(); toast('Kaydedildi', 'ok'); });
   };
   $('#aracSil').onclick = async () => {
-    if (av.paketler.length) return toast('Önce paketleri araçtan çıkarın.', 'hata');
-    if (await onayla('Araç silinsin mi?', 'Bu araç kaydı ve fotoğrafları silinecek.', 'Sil', 'kirmizi')) is(async () => {
-      const yollar = await rpc('ps_arac_sil', { p_arac: aracId });
-      for (const y of yollar || []) { try { await Api.dosyaSil(y); } catch (e) {} }
-      location.hash = '#yukle/' + projeId;
-    });
+    if (av.paketler.length && S.ben.rol !== 'yonetici') return toast('Önce paketleri araçtan çıkarın.', 'hata');
+    if (await aracSilOnay(av)) is(async () => { await aracTamSil(av); location.hash = '#yukle/' + projeId; });
   };
   $('#kapat').onclick = async () => {
     await yenile();
@@ -863,6 +877,16 @@ function fotolariCiz(kap, av, yenile, turler) {
   });
 }
 
+// Yönetici: araçtaki paketleri çıkarıp (paketler silinmez, fabrikada bekler) aracı, fotoğraf ve belgeleriyle siler
+function aracSilOnay(av) {
+  const n = av.paketler.length, b = S.ben.rol === 'sevkiyat' ? 0 : (av.belgeler || []).length;
+  return onayla('Araç silinsin mi?', `${esc(av.proje.no)} · ${av.arac.no}. araç ${esc(av.arac.plaka || '')} silinecek.${n ? ` İçindeki <b>${n} paket</b> araçtan çıkarılır; paketler silinmez, fabrikada bekleyenlere döner.` : ''}${b ? ` ${b} fotoğraf/belge de silinir.` : ''} İşlem kayda geçer.`, 'Sil', 'kirmizi');
+}
+async function aracTamSil(av) {
+  const yollar = await rpc(S.ben.rol === 'yonetici' ? 'ps_arac_tam_sil' : 'ps_arac_sil', { p_arac: av.arac.id });
+  for (const y of yollar || []) { try { await Api.dosyaSil(y); } catch (e) {} }
+}
+
 // ================= ARAÇ DETAY (çeki listesi, kantar, irsaliye) =================
 async function aracSayfa(id) {
   let av = await sayfaVeri(() => rpc('ps_arac_veri', { p_id: id }));
@@ -876,14 +900,14 @@ async function aracSayfa(id) {
     m.innerHTML = `<div class="satir ara"><button class="btn ikincil" onclick="history.length>1?history.back():location.hash='#araclar'">← Geri</button>
         <span class="rozet ${a.durum === 'kapali' ? 'yesil' : 'turuncu'}">${a.durum === 'kapali' ? 'Sevk edildi ' + tarihSaat(a.kapanis) : 'Yükleniyor'}</span></div>
       <div class="kart" style="margin-top:12px"><div class="satir ara"><div><div class="dev">${a.no}. ARAÇ</div><div class="kalin">${esc(av.proje.no)} ${esc(av.proje.ad || '')}</div><div class="soluk kucuk">${esc(av.proje.musteri || '')}</div></div>
-        <div class="satir"><button class="btn" id="xls">⬇ Çeki listesi (Excel)</button><button class="btn ikincil" id="pdf">⬇ PDF</button><button class="btn turuncu" id="zip">⬇ Sevkiyat dosyası (hepsi)</button></div></div>
+        ${muh ? `<div class="satir"><button class="btn" id="xls">⬇ Çeki listesi (Excel)</button><button class="btn ikincil" id="pdf">⬇ PDF</button><button class="btn turuncu" id="zip">⬇ Sevkiyat dosyası (hepsi)</button></div>` : ''}</div>
         <div class="sayilar"><div><small>Plaka / dorse</small><b style="font-size:16px">${esc(a.plaka || '—')}${a.dorse_plaka ? ' / ' + esc(a.dorse_plaka) : ''}</b></div>
           <div><small>Şoför</small><b style="font-size:16px">${esc(a.sofor_ad || '—')}</b><small>${esc(a.sofor_tel || '')}</small></div>
           <div><small>Mühür / konteyner</small><b style="font-size:16px">${esc(a.muhur_no || '—')}</b><small>${esc(a.konteyner_no || '')}</small></div>
           <div><small>Kap / parça</small><b>${d.paketler.length} / ${d.adet}</b></div>
           <div><small>Hesaplanan net</small><b>${kg(d.kg)}</b></div></div>
-        ${r === 'yonetici' ? `<div class="satir"><button class="btn ikincil kucuk" id="duzenle">Araç bilgilerini düzenle</button>${a.durum === 'kapali' ? '<button class="btn ikincil kucuk" id="yac">Aracı yeniden aç</button>' : ''}</div>` : ''}</div>
-      <div class="kart"><h3 style="margin-top:0">Kantar ve irsaliye</h3>
+        ${r === 'yonetici' ? `<div class="satir"><button class="btn ikincil kucuk" id="duzenle">Araç bilgilerini düzenle</button>${a.durum === 'kapali' ? '<button class="btn ikincil kucuk" id="yac">Aracı yeniden aç</button>' : ''}<button class="btn duz kucuk" id="asil">Aracı sil</button></div>` : ''}</div>
+      ${muh ? `<div class="kart"><h3 style="margin-top:0">Kantar ve irsaliye</h3>
         ${d.kantar != null ? `<div class="uyari ${Math.abs(d.fark) > tol ? 'kirmizi' : 'yesil'}" style="font-size:16px">Kantar net: <b>${kg(d.kantar)}</b> · Hesaplanan: <b>${kg(d.kg)}</b> · Fark: <b>${d.kantar - d.kg >= 0 ? '+' : ''}${kg(d.kantar - d.kg)} (%${sayi(d.fark, 1)})</b>
           ${Math.abs(d.fark) > tol ? `<br>Fark %${tol} sınırını aşıyor. Eksik/fazla paket, okutulmayan parça ya da liste ağırlığını kontrol edin.` : '<br>Fark sınırın içinde.'}</div>` : '<div class="uyari sari">Kantar ağırlığı girilmedi.</div>'}
         ${muh ? `<div class="iki"><label class="alan"><span>Kantar net yük (kg) — fişteki net</span><input type="number" id="kantar" inputmode="decimal" value="${a.kantar_kg ?? ''}"></label>
@@ -891,19 +915,18 @@ async function aracSayfa(id) {
           <div class="satir"><button class="btn" id="kKaydet">Kaydet</button>
           <label class="btn ikincil">⚖️ Kantar fişi yükle<input type="file" accept="image/*,application/pdf" id="kDosya" hidden></label>
           <label class="btn ikincil">📄 İrsaliye yükle<input type="file" accept="application/pdf,image/*" id="iDosya" hidden></label></div>` : `<p class="soluk">İrsaliye no: ${esc(a.irsaliye_no || '—')}</p>`}
-        <h4>Kantar fişi</h4><div class="foto-izgara" id="kantarlar"></div><h4>İrsaliye</h4><div class="foto-izgara" id="irsaliyeler"></div></div>
+        <h4>Kantar fişi</h4><div class="foto-izgara" id="kantarlar"></div><h4>İrsaliye</h4><div class="foto-izgara" id="irsaliyeler"></div></div>` : ''}
       <div class="kart"><div class="satir ara"><h3 style="margin:0">Yükleme fotoğrafları</h3>${r !== 'muhasebe' ? '<label class="btn ikincil kucuk">📷 Ekle<input type="file" accept="image/*" multiple id="foto" hidden></label>' : ''}</div><div class="foto-izgara" id="fotolar" style="margin-top:10px"></div></div>
-      <h3>Çeki listesi önizleme</h3><div class="tablo-kap" style="max-height:none"><table class="tablo"><thead><tr><th>Kap no</th><th>Poz</th><th class="sayi">Adet</th><th>Mal cinsi</th><th>Profil</th><th class="sayi">Birim kg</th><th class="sayi">Net kg</th></tr></thead><tbody>
+      <h3>${muh ? 'Çeki listesi önizleme' : 'Araçtaki paketler'}</h3><div class="tablo-kap" style="max-height:none"><table class="tablo"><thead><tr><th>Kap no</th><th>Poz</th><th class="sayi">Adet</th><th>Mal cinsi</th><th>Profil</th><th class="sayi">Birim kg</th><th class="sayi">Net kg</th></tr></thead><tbody>
         ${d.paketler.map(p => p.kalemler.map((k, i) => `<tr>${i === 0 ? `<td rowspan="${p.kalemler.length}" class="kalin" style="vertical-align:top">${esc(p.kap)}</td>` : ''}<td>${esc(k.poz)}</td><td class="sayi">${k.adet}</td><td>${esc(k.ad)}</td><td>${esc(k.profil)}</td><td class="sayi">${sayi(k.birim_kg, 1)}</td><td class="sayi">${sayi(k.adet * k.birim_kg, 1)}</td></tr>`).join('')
           + `<tr style="background:#fdeedd"><td colspan="2" class="kalin">${pNo(p.no)} toplam</td><td class="sayi kalin">${p.adet}</td><td colspan="3"></td><td class="sayi kalin">${sayi(p.kg, 1)}</td></tr>`).join('')}
         <tr style="background:var(--lacivert);color:#fff"><td colspan="2" class="kalin">GENEL TOPLAM · ${d.paketler.length} KAP</td><td class="sayi kalin">${d.adet}</td><td colspan="3"></td><td class="sayi kalin">${sayi(d.kg, 1)}</td></tr></tbody></table></div>`;
-    fotolariCiz($('#kantarlar'), av, yenile, ['kantar']);
-    fotolariCiz($('#irsaliyeler'), av, yenile, ['irsaliye']);
+    if (muh) { fotolariCiz($('#kantarlar'), av, yenile, ['kantar']); fotolariCiz($('#irsaliyeler'), av, yenile, ['irsaliye']); }
     fotolariCiz($('#fotolar'), av, yenile, ['foto', 'diger']);
     const ad = ek => Cikti.dosyaAdi(av, ek);
-    $('#xls').onclick = () => is(async () => indir(await Cikti.cekiExcel(av, S.ayar.firma || {}), ad('ÇEKİ LİSTESİ') + '.xlsx'), 'Excel hazırlanamadı');
-    $('#pdf').onclick = () => is(async () => indir(await Cikti.cekiPdf(av, S.ayar.firma || {}), ad('ÇEKİ LİSTESİ') + '.pdf'), 'PDF hazırlanamadı');
-    $('#zip').onclick = () => is(async () => indir(await Cikti.sevkiyatZip(av, S.ayar.firma || {}, t => toast(t, '', 30000)), ad('') + '.zip'), 'Dosya hazırlanamadı').then(() => toast('İndirildi', 'ok')).catch(() => {});
+    if (muh) $('#xls').onclick = () => is(async () => indir(await Cikti.cekiExcel(av, S.ayar.firma || {}), ad('ÇEKİ LİSTESİ') + '.xlsx'), 'Excel hazırlanamadı');
+    if (muh) $('#pdf').onclick = () => is(async () => indir(await Cikti.cekiPdf(av, S.ayar.firma || {}), ad('ÇEKİ LİSTESİ') + '.pdf'), 'PDF hazırlanamadı');
+    if (muh) $('#zip').onclick = () => is(async () => indir(await Cikti.sevkiyatZip(av, S.ayar.firma || {}, t => toast(t, '', 30000)), ad('') + '.zip'), 'Dosya hazırlanamadı').then(() => toast('İndirildi', 'ok')).catch(() => {});
     if (muh) {
       $('#kKaydet').onclick = () => is(async () => { await rpc('ps_arac_bilgi', { p_arac: id, p_bilgi: { kantar_kg: $('#kantar').value, irsaliye_no: $('#irs').value } }); await yenile(); toast('Kaydedildi', 'ok'); });
       $('#kDosya').onchange = async e => { await fotoYukle(id, 'kantar', [...e.target.files]); yenile(); };
@@ -914,6 +937,7 @@ async function aracSayfa(id) {
       const bilgi = await pencere('Araç bilgileri', aracFormu(av.arac), [{ metin: 'Vazgeç', tur: 'ikincil', deger: null }, { metin: 'Kaydet', deger: pp => formOku(pp, ARAC_ALAN) }]);
       if (bilgi) is(async () => { await rpc('ps_arac_bilgi', { p_arac: id, p_bilgi: bilgi }); await yenile(); });
     };
+    const as = $('#asil'); if (as) as.onclick = async () => { if (await aracSilOnay(av)) is(async () => { await aracTamSil(av); toast('Araç silindi', 'ok'); location.hash = '#araclar'; }); };
     const ya = $('#yac'); if (ya) ya.onclick = async () => { if (await onayla('Araç yeniden açılsın mı?', 'Araç yükleme durumuna döner; paket ekleyip çıkarabilirsiniz. Çeki listesi değişebilir.')) is(async () => { await rpc('ps_arac_yeniden_ac', { p_arac: id }); location.hash = '#yukle/' + av.proje.id + '/' + id; }); };
   };
   const yenile = async () => { av = await rpc('ps_arac_veri', { p_id: id }); ciz(); };
@@ -922,7 +946,7 @@ async function aracSayfa(id) {
 
 // ================= POZ ETİKETİ =================
 async function etiketSayfa(projeId) {
-  if (S.ben.rol === 'muhasebe') return projeSayfa(projeId);
+  if (S.ben.rol !== 'yonetici') return anaSayfa();
   const v = await sayfaVeri(() => rpc('ps_proje_veri', { p_id: projeId }));
   const p = v.proje;
   const m = cerceve('Poz Etiketi · ' + p.no, p.ad || '', null);
@@ -1201,14 +1225,46 @@ function surumUyarisi() {
   $('#surumGuncelle').onclick = async () => {
     if ($('.alt-cubuk #bitir') && !await onayla('Güncellensin mi?', 'Açık paket kaybolmaz; güncellemeden sonra kaldığınız yerden devam edersiniz.', 'Güncelle')) return;
     $('#surumGuncelle').disabled = true; $('#surumGuncelle').textContent = 'Güncelleniyor…';
-    try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
-    try { const kayit = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (kayit) await kayit.update(); } catch (e) {}
-    location.reload();
+    guncelle();
   };
+}
+// Önbelleği temizleyip yeni sürümü yükler
+async function guncelle(surum) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(11,74,139,.92);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;text-align:center;padding:20px';
+  d.textContent = 'Program güncelleniyor' + (surum ? ' (v' + surum + ')' : '') + '…';
+  document.body.appendChild(d);
+  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  try { const kayit = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (kayit) await kayit.update(); } catch (e) {}
+  location.reload();
+}
+async function surumOku() {
+  const r = await fetch('surum.json?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('Sürüm bilgisi alınamadı');
+  return r.json();
+}
+// Her açılışta: yeni sürüm varsa kendiliğinden güncellenir (aynı sürüm için bir kez dener, döngüye girmez)
+async function acilistaGuncelle() {
+  try {
+    const j = await surumOku();
+    if (!(j && j.surum && surumKarsilastir(j.surum, SURUM) > 0)) return;
+    let denendi = null; try { denendi = sessionStorage.getItem('ucel_pk_guncelleme'); } catch (e) {}
+    if (denendi === j.surum) { _yeniSurum = j; surumUyarisi(); return; }
+    try { sessionStorage.setItem('ucel_pk_guncelleme', j.surum); } catch (e) {}
+    guncelle(j.surum);
+  } catch (e) {}
+}
+// Menüdeki "Güncellemeyi denetle"
+async function elleDenetle() {
+  try {
+    const j = await surumOku();
+    if (j && j.surum && surumKarsilastir(j.surum, SURUM) > 0) return guncelle(j.surum);
+    toast('Program güncel · v' + SURUM, 'ok');
+  } catch (e) { toast('Güncelleme denetlenemedi: internet bağlantısını kontrol edin.', 'hata'); }
 }
 setInterval(surumDenetle, 5 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) surumDenetle(); });
-setTimeout(surumDenetle, 3000);
+acilistaGuncelle();
 
 // ================= başlat =================
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
