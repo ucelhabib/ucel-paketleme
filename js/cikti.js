@@ -61,8 +61,8 @@ const Cikti = (() => {
   // etiketler: [{projeNo, poz, sira (null=toplu), toplam, ad, profil}]
   // Excel kalıbından (ETİKET_KALIP.xlsx, SAY 1 sayfası) ölçülen yerleşim: değerler sağa yaslı, x = yazının sağ kenarı
   const EXCEL_KALIP = { hizala: 'sag', yazi: 'Calibri, Carlito, Arial, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49, ara_x: 0, ara_y: 0, alan_sol: 30,
-    poz_x: 60.1, poz_y: 7.6, poz_boy: 6.22, proje_x: 60.1, proje_y: 19.2, proje_boy: 3.11, imal_x: 60.1, imal_y: 28.75, imal_boy: 3.11, imal_metin: 'TURKEY/KONYA',
-    kontrol_x: 60.1, kontrol_y: 38.5, kontrol_boy: 3.11, kontrol_metin: '', qr_x: 60.1, qr_y: 37.9, qr_mm: 10.6, qr_bosluk: 0.6, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
+    poz_x: 60.1, poz_y: 8.4, poz_boy: 6.22, proje_x: 60.1, proje_y: 19.2, proje_boy: 3.11, imal_x: 60.1, imal_y: 28.75, imal_boy: 3.11, imal_metin: 'TURKEY/KONYA',
+    kontrol_x: 60.1, kontrol_y: 38.5, kontrol_boy: 3.11, kontrol_metin: '', qr_x: 60.1, qr_y: 37.2, qr_mm: 9.2, qr_bosluk: 0.5, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
   const METIN_ALAN = ['imal_metin', 'kontrol_metin', 'sira_goster', 'hizala', 'yazi'];
   async function pozEtiketleri(etiketler, ayar, secenek) {
     const a = Object.assign({ hizala: 'sol', yazi: 'Arial, Helvetica, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0,
