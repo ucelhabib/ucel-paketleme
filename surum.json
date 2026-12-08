@@ -1,1 +1,1 @@
-{ "surum": "1.5.0", "not": "Rol düzeni (etiket yalnız yönetici, muhasebe yalnız sevkiyat), yönetici düzeltme/silme, üstte Ana sayfa/Sevkiyatlar, açılışta otomatik güncelleme." }
+{ "surum": "1.5.1", "not": "Ana sayfada yalnız projeler (devam eden / kapanmış / tümü); ayrıntılar projenin içinde." }
