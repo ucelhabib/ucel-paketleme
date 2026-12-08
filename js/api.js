@@ -38,7 +38,7 @@ const Api = (() => {
   }
   async function istek(url, ayar) {
     try { return await fetch(url, ayar); }
-    catch (e) { throw new Error('Sunucuya ulaşılamadı. İnternet bağlantısını kontrol edin.'); }
+    catch (e) { const h = new Error('Sunucuya ulaşılamadı. İnternet bağlantısını kontrol edin.'); h.ag = true; throw h; }
   }
 
   // Kullanıcı adı: büyük/küçük harf ve Türkçe karakter fark etmez (Süleyman = SÜLEYMAN = suleyman)
@@ -129,6 +129,7 @@ const Api = (() => {
       const m = await hataMetni(r);
       const e = new Error(m);
       if (/cihaz onaylı değil/i.test(m)) e.cihaz = true;
+      if (r.status >= 500 && r.status !== 500) e.ag = true; // 502/503/504: sunucu geçici olarak yok
       throw e;
     }
     const metin = await r.text();
