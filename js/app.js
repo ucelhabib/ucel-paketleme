@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.2.3';
+const SURUM = '1.3.0';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -943,8 +943,8 @@ async function etiketSayfa(projeId) {
     }
     const e = [];
     for (const o of pozlar) {
-      if (o.toplu) { if (kapsam !== 'eksik' || o.paketli + o.acikta < o.adet) e.push({ projeNo: p.no, poz: o.poz, sira: null, toplam: o.adet }); continue; }
-      for (let s = 1; s <= o.adet; s++) if (!(dolu.get(o.id) && dolu.get(o.id).has(s))) e.push({ projeNo: p.no, poz: o.poz, sira: s, toplam: o.adet });
+      if (o.toplu) { if (kapsam !== 'eksik' || o.paketli + o.acikta < o.adet) e.push({ projeNo: p.no, projeAd: p.ad, poz: o.poz, sira: null, toplam: o.adet }); continue; }
+      for (let s = 1; s <= o.adet; s++) if (!(dolu.get(o.id) && dolu.get(o.id).has(s))) e.push({ projeNo: p.no, projeAd: p.ad, poz: o.poz, sira: s, toplam: o.adet });
     }
     return e;
   };
@@ -971,7 +971,7 @@ async function etiketSayfa(projeId) {
     toast(`${r.etiket} etiket · ${r.sayfa} sayfa yazdırmaya gönderildi`, 'ok');
   });
   $('#dene').onclick = () => is(async () => {
-    const ornek = v.pozlar.slice(0, 3).map((o, i) => ({ projeNo: p.no, poz: o.poz, sira: o.toplu ? null : 1, toplam: o.adet }));
+    const ornek = v.pozlar.slice(0, 3).map((o, i) => ({ projeNo: p.no, projeAd: p.ad, poz: o.poz, sira: o.toplu ? null : 1, toplam: o.adet }));
     await Cikti.pozEtiketleri(ornek, S.ayar.etiket, { baslangic: 1, mod: $('#mod').value, deneme: true });
   });
 }
@@ -1105,21 +1105,22 @@ async function yonetimSayfa(sekme) {
     const a = Object.assign({}, S.ayar.etiket);
     const sag = a.hizala === 'sag', kenar = sag ? 'sağ kenar' : 'sol';
     const alanlar = [['Sayfa düzeni', [['sutun', 'Sütun sayısı'], ['satir', 'Satır sayısı'], ['etiket_w', 'Etiket eni / yatay adım (mm)'], ['etiket_h', 'Etiket boyu / dikey adım (mm)'], ['kenar_ust', 'Üst boşluk (mm)'], ['kenar_sol', 'Sol boşluk (mm)'], ['ara_x', 'Etiketler arası yatay (mm)'], ['ara_y', 'Etiketler arası dikey (mm)']]],
-      [`Etiket içi yerleşim (etiketin sol üst köşesinden, mm${sag ? '; yazılar sağa yaslı' : ''})`, [['poz_x', `POZ NO · ${kenar}`], ['poz_y', 'POZ NO · üst'], ['poz_boy', 'POZ NO yazı boyu'], ['proje_x', `PROJE · ${kenar}`], ['proje_y', 'PROJE · üst'], ['proje_boy', 'PROJE yazı boyu'], ['imal_x', `İMAL YERİ · ${kenar}`], ['imal_y', 'İMAL YERİ · üst'], ['imal_boy', 'İMAL YERİ yazı boyu'],
-        ['kontrol_x', `KONTROL EDEN · ${kenar}`], ['kontrol_y', 'KONTROL EDEN · üst'], ['kontrol_boy', 'KONTROL EDEN yazı boyu'], ['qr_x', `Karekod · ${kenar}`], ['qr_y', 'Karekod · üst'], ['qr_mm', 'Karekod boyu (mm)'], ['qr_bosluk', 'Karekod kenar boşluğu (mm)']]],
+      [`Etiket içi yerleşim (etiketin sol üst köşesinden, mm${sag ? '; yazılar sağa yaslı' : ''})`, [['poz_x', `POZ NO · ${kenar}`], ['poz_y', 'POZ NO · üst'], ['poz_boy', 'POZ NO yazı boyu'], ...(sag ? [['poz_yuk', 'POZ NO kutu yüksekliği'], ['poz_sol', 'POZ NO · sola en çok'], ['sira_x', 'Parça sırası (2/3) · sol'], ['sira_y', 'Parça sırası · üst'], ['sira_boy', 'Parça sırası yazı boyu'], ['sira_w', 'Parça sırası · en geniş'], ['sira_yuk', 'Parça sırası kutu yüksekliği']] : []), ['proje_x', `PROJE · ${kenar}`], ['proje_y', 'PROJE · üst'], ['proje_boy', 'PROJE yazı boyu'], ...(sag ? [['proje_sol', 'PROJE · sola en çok']] : []), ['imal_x', `İMAL YERİ · ${kenar}`], ['imal_y', 'İMAL YERİ · üst'], ['imal_boy', 'İMAL YERİ yazı boyu'], ...(sag ? [['imal_sol', 'İMAL YERİ · sola en çok']] : []),
+        ['kontrol_x', `KONTROL EDEN · ${kenar}`], ['kontrol_y', 'KONTROL EDEN · üst'], ['kontrol_boy', 'KONTROL EDEN yazı boyu'], ...(sag ? [['kontrol_sol', 'KONTROL EDEN · sola en çok']] : []), ['qr_x', `Karekod · ${kenar}`], ['qr_y', 'Karekod · üst'], ['qr_mm', 'Karekod boyu (mm)'], ['qr_bosluk', 'Karekod kenar boşluğu (mm)']]],
       ['Yazıcı kayması düzeltmesi', [['kaydir_x', 'Sağa kaydır (mm, eksi sola)'], ['kaydir_y', 'Aşağı kaydır (mm, eksi yukarı)']]]];
-    m.innerHTML = `<div class="uyari mavi">Hazır baskılı turuncu etiket sayfasının yerleşimi. Şu an kullandığınız Excel kalıbı (ETİKET_KALIP) ölçülerek hazırlandı: yazılar Excel'in bastığı yere düşer, karekod KONTROL EDEN satırına basılır.
+    m.innerHTML = `<div class="uyari mavi">Hazır baskılı turuncu etiket sayfasının yerleşimi. Excel kalıbınız (ETİKET_KALIP) ve turuncu sayfa deneme baskılarıyla ayarlandı; karekod KONTROL EDEN satırına basılır. "Sola en çok": yazının etiketteki basılı başlığa (PROJE :, İMAL YERİ: …) değmeden uzanabileceği en sol nokta, sığmazsa yazı küçülür.
         Önce "Deneme sayfası (düz kâğıt)" basın, turuncu etiket sayfasının üstüne koyup ışığa tutun; kayma varsa en alttaki düzeltmeyi girin.</div>
-      <div class="kart"><div class="satir ara"><div><b>Yerleşim türü:</b> ${sag ? 'Excel kalıbı (sağa yaslı)' : 'Serbest (sola yaslı)'}</div><button class="btn ikincil" id="excel">Excel kalıbı ölçülerine dön</button></div></div>
+      <div class="kart"><div class="satir ara"><div><b>Yerleşim türü:</b> ${sag ? 'Excel kalıbı (sağa yaslı)' : 'Serbest (sola yaslı)'}</div><button class="btn ikincil" id="excel">Turuncu etiket ölçülerine dön</button></div></div>
       ${alanlar.map(([b, l]) => `<div class="kart"><h3 style="margin-top:0">${b}</h3><div class="iki">${l.map(([k, t]) => `<label class="alan"><span>${t}</span><input type="number" step="0.1" name="${k}" value="${a[k] ?? ''}"></label>`).join('')}</div></div>`).join('')}
       <div class="kart"><div class="iki"><label class="alan"><span>İMAL YERİ alanına yazılacak metin</span><input type="text" name="imal_metin" value="${esc(a.imal_metin || '')}" placeholder="ör. TURKEY/KONYA"></label>
         <label class="alan"><span>KONTROL EDEN alanına yazılacak isim (boş: yalnız karekod)</span><input type="text" name="kontrol_metin" value="${esc(a.kontrol_metin || '')}" placeholder="boş bırakılabilir"></label></div>
+        <label class="alan"><span>PROJE alanına</span><select name="proje_bicim"><option value="ad_no" ${a.proje_bicim === 'ad_no' ? 'selected' : ''}>Proje adı + numarası (Kazakistan 2026-092)</option><option value="no" ${a.proje_bicim !== 'ad_no' ? 'selected' : ''}>Yalnız proje numarası (2026-092)</option></select></label>
         <label class="alan"><span>Poz numarasının yanında parça sırasını göster (3/10)</span><select name="sira_goster"><option value="1" ${a.sira_goster !== false ? 'selected' : ''}>Evet</option><option value="0" ${a.sira_goster === false ? 'selected' : ''}>Hayır</option></select></label></div>
       <div class="satir"><button class="btn" id="kaydet">Kaydet</button><button class="btn ikincil" id="dene2">Deneme sayfası (düz kâğıt, çerçeveli)</button><button class="btn ikincil" id="dene">Deneme sayfası (turuncu etikete)</button></div>`;
-    const oku = () => { const o = Object.assign({}, a); $$('input[type=number]', m).forEach(i => { if (i.value !== '') o[i.name] = parseFloat(i.value); }); o.imal_metin = $('[name=imal_metin]').value; o.kontrol_metin = $('[name=kontrol_metin]').value; o.sira_goster = $('[name=sira_goster]').value === '1'; return o; };
-    const ornek = () => Array.from({ length: (a.sutun || 3) * (a.satir || 6) }, (_, i) => ({ projeNo: '2026-125', poz: ['CP/49', 'KL/21', 'KR/146'][i % 3], sira: (i % 7) + 1, toplam: 12 }));
+    const oku = () => { const o = Object.assign({}, a); $$('input[type=number]', m).forEach(i => { if (i.value !== '') o[i.name] = parseFloat(i.value); }); o.imal_metin = $('[name=imal_metin]').value; o.kontrol_metin = $('[name=kontrol_metin]').value; o.sira_goster = $('[name=sira_goster]').value === '1'; o.proje_bicim = $('[name=proje_bicim]').value; return o; };
+    const ornek = () => Array.from({ length: (a.sutun || 3) * (a.satir || 6) }, (_, i) => ({ projeNo: '2026-125', projeAd: 'Kazakistan', poz: ['CP/49', 'KL/21', 'KR/146'][i % 3], sira: (i % 7) + 1, toplam: 12 }));
     $('#kaydet').onclick = () => is(async () => { const o = oku(); await rpc('ps_ayar_kaydet', { p_key: 'etiket', p_value: o }); S.ayar.etiket = o; toast('Etiket ayarı kaydedildi', 'ok'); yonetimSayfa('etiket'); });
-    $('#excel').onclick = async () => { if (await onayla('Excel kalıbına dönülsün mü?', 'Etiket yerleşimi ETİKET_KALIP Excel dosyasından ölçülen değerlere döner. Yazıcı kayması düzeltmesi korunur.', 'Dön')) is(async () => {
+    $('#excel').onclick = async () => { if (await onayla('Turuncu etiket ölçülerine dönülsün mü?', 'Etiket yerleşimi deneme baskılarıyla ayarlanan değerlere döner. Yazıcı kayması düzeltmesi korunur.', 'Dön')) is(async () => {
       const o = Object.assign({}, Cikti.EXCEL_KALIP, { kaydir_x: Number(a.kaydir_x) || 0, kaydir_y: Number(a.kaydir_y) || 0 });
       await rpc('ps_ayar_kaydet', { p_key: 'etiket', p_value: o }); S.ayar.etiket = o; toast('Excel kalıbı yüklendi', 'ok'); yonetimSayfa('etiket'); }); };
     $('#dene').onclick = () => is(() => Cikti.pozEtiketleri(ornek(), oku(), { mod: 'hazir' }));

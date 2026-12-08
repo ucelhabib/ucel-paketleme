@@ -59,11 +59,15 @@ const Cikti = (() => {
 
   // ---------- Poz Etiketi ----------
   // etiketler: [{projeNo, poz, sira (null=toplu), toplam, ad, profil}]
-  // Excel kalıbından (ETİKET_KALIP.xlsx, SAY 1 sayfası) ölçülen, 8 Aralık turuncu sayfa baskılarıyla düzeltilen yerleşim (dikey adım 49,5 mm): değerler sağa yaslı, x = yazının sağ kenarı
+  // Excel kalıbından (ETİKET_KALIP.xlsx, SAY 1 sayfası) ölçülen, 8 Aralık turuncu sayfa baskılarıyla düzeltilen yerleşim (dikey adım 49,5 mm).
+  // POZ NO kutusunun sağına büyük poz, "POZ NO:" başlığının altına küçük parça sırası (Habib, 8 Aralık). PROJE "Kazakistan 2026-092", İMAL YERİ "Türkiye / Konya", KONTROL EDEN isim + karekod (Habib, 8 Aralık). *_sol: yazının sola en çok uzanabileceği yer (basılı başlığın bittiği yer): değerler sağa yaslı, x = yazının sağ kenarı
   const EXCEL_KALIP = { hizala: 'sag', yazi: 'Calibri, Carlito, Arial, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0, alan_sol: 30,
-    poz_x: 60.1, poz_y: 7.15, poz_boy: 6.22, proje_x: 60.1, proje_y: 17.95, proje_boy: 3.11, imal_x: 60.1, imal_y: 27.5, imal_boy: 3.11, imal_metin: 'TURKEY/KONYA',
-    kontrol_x: 60.1, kontrol_y: 37.25, kontrol_boy: 3.11, kontrol_metin: '', qr_x: 60.1, qr_y: 35.95, qr_mm: 9.2, qr_bosluk: 0.5, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
-  const METIN_ALAN = ['imal_metin', 'kontrol_metin', 'sira_goster', 'hizala', 'yazi'];
+    poz_x: 65.6, poz_y: 6.95, poz_boy: 8.5, poz_yuk: 9.2, poz_sol: 46, sira_ayri: true, sira_x: 35.2, sira_y: 10.1, sira_boy: 3.2, sira_w: 10.3, sira_yuk: 5, proje_x: 65.3, proje_y: 18.0, proje_boy: 4.4, proje_sol: 16, proje_bicim: 'ad_no',
+    imal_x: 65.3, imal_y: 27.2, imal_boy: 3.6, imal_sol: 23.5, imal_metin: 'Türkiye / Konya',
+    kontrol_x: 55.3, kontrol_y: 37.3, kontrol_boy: 3.3, kontrol_sol: 33.5, kontrol_metin: 'Süleyman Solmaz', qr_x: 65.6, qr_y: 35.95, qr_mm: 9.2, qr_bosluk: 0.5, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
+  const METIN_ALAN = ['imal_metin', 'kontrol_metin', 'sira_goster', 'sira_ayri', 'hizala', 'yazi', 'proje_bicim'];
+  // "kazakistan" → "Kazakistan" (Türkçe büyük harf)
+  const basBuyuk = t => String(t || '').trim().split(/\s+/).map(k => k ? k.charAt(0).toLocaleUpperCase('tr') + k.slice(1) : k).join(' ');
   async function pozEtiketleri(etiketler, ayar, secenek) {
     const a = Object.assign({ hizala: 'sol', yazi: 'Arial, Helvetica, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0,
       poz_x: 27, poz_y: 15, poz_boy: 6, proje_x: 27, proje_y: 23.5, proje_boy: 3.8, imal_x: 27, imal_y: 31, imal_boy: 3, imal_metin: '',
@@ -79,8 +83,9 @@ const Cikti = (() => {
     const yerler = new Array(Math.max(0, s.baslangic - 1)).fill(null).concat(etiketler);
     // Sağa yaslıda x yazının sağ kenarıdır; satır kutusu üstten başlar (Excel "üste hizala" gibi)
     // Sağa yaslıda yazı, etiketteki basılı başlıkların üstüne taşmasın diye alan_sol'a kadar sığdırılır (gerekirse küçültülür)
-    const yazi = (x, y, boy, agirlik, icerik) => sag
-      ? `<div data-sig="${Math.max(5, x - a.alan_sol).toFixed(2)}" style="position:absolute;right:${(a.etiket_w - x).toFixed(2)}mm;top:${y}mm;font-size:${boy}mm;font-weight:${agirlik};line-height:1.22;white-space:nowrap;text-align:right">${icerik}</div>`
+    // yuk verilirse yazı o yükseklikteki kutuda dikey ortalanır (küçülünce de ortada kalır)
+    const yazi = (x, y, boy, agirlik, icerik, sol, yuk) => sag
+      ? `<div data-sig="${Math.max(5, x - (sol > 0 ? sol : a.alan_sol)).toFixed(2)}" style="position:absolute;right:${(a.etiket_w - x).toFixed(2)}mm;top:${y}mm;${yuk > 0 ? `height:${yuk}mm;display:flex;align-items:center;justify-content:flex-end;` : ''}font-size:${boy}mm;font-weight:${agirlik};line-height:1.22;white-space:nowrap;text-align:right">${icerik}</div>`
       : `<div style="position:absolute;left:${x}mm;top:${y - boy * 0.15}mm;font-size:${boy}mm;font-weight:${agirlik};line-height:1;white-space:nowrap">${icerik}</div>`;
     const qrSol = sag ? a.qr_x - a.qr_mm : a.qr_x;
     let sayfalar = '';
@@ -101,10 +106,12 @@ const Cikti = (() => {
         }
         if (e) {
           const siraYazi = e.sira == null ? `TOPLU · ${e.toplam} AD` : (a.sira_goster ? `${e.sira}/${e.toplam}` : '');
-          ic += yazi(a.poz_x, a.poz_y, a.poz_boy, 800, `${esc(e.poz)}${siraYazi ? `<span style="font-size:${Math.max(0.48, 2.4 / a.poz_boy).toFixed(3)}em;font-weight:600;margin-left:${sag ? 1.2 : 1.5}mm">${esc(siraYazi)}</span>` : ''}`)
-            + yazi(a.proje_x, a.proje_y, a.proje_boy, 700, esc(e.projeNo))
-            + (a.imal_metin ? yazi(a.imal_x, a.imal_y, a.imal_boy, sag ? 700 : 600, esc(a.imal_metin)) : '')
-            + (a.kontrol_metin ? yazi(sag ? Math.min(a.kontrol_x, qrSol - 1) : a.kontrol_x, a.kontrol_y, a.kontrol_boy, 700, esc(a.kontrol_metin)) : '')
+          const ayri = sag && a.sira_ayri === true;
+          ic += yazi(a.poz_x, a.poz_y, a.poz_boy, 800, `${esc(e.poz)}${siraYazi && !ayri ? `<span style="font-size:${Math.max(0.48, 2.4 / a.poz_boy).toFixed(3)}em;font-weight:600;margin-left:${sag ? 1.2 : 1.5}mm">${esc(siraYazi)}</span>` : ''}`, a.poz_sol, a.poz_yuk)
+            + (ayri && siraYazi ? `<div data-sig="${Math.max(3, a.sira_w).toFixed(2)}" style="position:absolute;left:${a.sira_x}mm;top:${a.sira_y}mm;height:${a.sira_yuk}mm;display:flex;flex-direction:column;justify-content:center;font-size:${a.sira_boy}mm;font-weight:700;line-height:1.05;white-space:nowrap">${e.sira == null ? `<span>TOPLU</span><span>${esc(e.toplam)} AD</span>` : esc(siraYazi)}</div>` : '')
+            + yazi(a.proje_x, a.proje_y, a.proje_boy, 700, esc(a.proje_bicim === 'ad_no' && e.projeAd ? (String(e.projeAd).includes(e.projeNo) ? basBuyuk(e.projeAd) : `${basBuyuk(e.projeAd)} ${e.projeNo}`) : e.projeNo), a.proje_sol)
+            + (a.imal_metin ? yazi(a.imal_x, a.imal_y, a.imal_boy, sag ? 700 : 600, esc(a.imal_metin), a.imal_sol) : '')
+            + (a.kontrol_metin ? yazi(sag ? Math.min(a.kontrol_x, qrSol - 1) : a.kontrol_x, a.kontrol_y, a.kontrol_boy, 700, esc(a.kontrol_metin), a.kontrol_sol) : '')
             + `<div style="position:absolute;left:${qrSol}mm;top:${a.qr_y}mm;width:${a.qr_mm}mm;height:${a.qr_mm}mm;background:#fff;padding:${a.qr_bosluk}mm;box-sizing:border-box">${qrKucukSvg(pozKod(e.projeNo, e.poz, e.sira)).replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</div>`;
         } else if (s.deneme) {
           ic += yazi(a.poz_x, a.poz_y, 3, 400, '<span style="color:#c00">POZ</span>')
