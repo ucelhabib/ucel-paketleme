@@ -1,22 +1,56 @@
 /* Karekod okuyucu: kamera (BarcodeDetector ya da jsQR) + ses/titreşim geri bildirimi */
 'use strict';
+// Okutma geri bildirimi: ayırt edilir sesler + titreşim + Türkçe kısa söz + tam ekran renk.
+// Gürültülü fabrikada da duyulsun diye sesler yüksek ve kare/testere dalga; söz tabletin Türkçe sesiyle söylenir.
 const Ses = (() => {
   let ctx = null;
-  function cal(frekans, sure, tur, ses) {
+  const soz = () => { try { return localStorage.getItem('ucel_pk_soz') !== 'kapali'; } catch (e) { return true; } };
+  function cal(frekans, sure, tur, ses, gecikme) {
     try {
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
       if (ctx.state === 'suspended') ctx.resume();
+      const t0 = ctx.currentTime + (gecikme || 0);
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = tur || 'sine'; o.frequency.value = frekans;
-      g.gain.setValueAtTime(ses || 0.25, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + sure);
-      o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + sure);
+      o.type = tur || 'square'; o.frequency.setValueAtTime(frekans, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(ses || 0.5, t0 + 0.01);
+      g.gain.setValueAtTime(ses || 0.5, t0 + sure * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + sure);
+      o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + sure + 0.02);
     } catch (e) {}
   }
+  const titre = d => { try { navigator.vibrate && navigator.vibrate(d); } catch (e) {} };
+  function trSes() { try { return (speechSynthesis.getVoices() || []).find(v => /^tr/i.test(v.lang)) || null; } catch (e) { return null; } }
+  try { speechSynthesis && speechSynthesis.getVoices(); } catch (e) {}
+  // Tek zamanlayıcı: yeni okutmanın sözü, öncekinin bekleyen sözünü iptal eder (yeşil ekranda "Başka pakette" denmesin)
+  let sozZaman = null;
+  function soyle(metin, gecikme) {
+    clearTimeout(sozZaman);
+    try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch (e) {}
+    if (!metin || !soz()) return;
+    try {
+      const v = trSes(); if (!v) return;                 // Türkçe ses yoksa başka dilde okumasın
+      sozZaman = setTimeout(() => {
+        const u = new SpeechSynthesisUtterance(metin); u.voice = v; u.lang = v.lang; u.rate = 1.05; u.volume = 1;
+        speechSynthesis.speak(u);
+      }, gecikme || 0);
+    } catch (e) {}
+  }
+  function ekran(renk) {
+    let f = document.getElementById('ekranFlas');
+    if (!f) { f = document.createElement('div'); f.id = 'ekranFlas'; document.body.appendChild(f); }
+    f.style.background = renk; f.style.opacity = '0.42';
+    clearTimeout(f._z); f._z = setTimeout(() => { f.style.opacity = '0'; }, 320);
+  }
   return {
-    ok() { cal(1250, 0.12, 'sine'); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} },
-    hata() { cal(220, 0.35, 'square', 0.2); setTimeout(() => cal(180, 0.35, 'square', 0.2), 180); try { navigator.vibrate && navigator.vibrate([200, 80, 200]); } catch (e) {} },
-    uyar() { cal(660, 0.18, 'triangle'); try { navigator.vibrate && navigator.vibrate(120); } catch (e) {} }
+    // Doğru: iki kısa yükselen bip
+    ok(soz) { cal(1046, 0.09, 'square', 0.45); cal(1568, 0.13, 'square', 0.45, 0.1); titre(70); ekran('#1a8a4a'); soyle(soz, 260); },
+    // Hata: üç kalın, uzun vızıltı
+    hata(soz) { cal(196, 0.22, 'sawtooth', 0.6); cal(185, 0.22, 'sawtooth', 0.6, 0.27); cal(175, 0.32, 'sawtooth', 0.6, 0.54); titre([300, 90, 300, 90, 400]); ekran('#c62828'); soyle(soz || 'Hata', 950); },
+    // Dikkat: iki eşit orta ton
+    uyar(soz) { cal(740, 0.14, 'square', 0.45); cal(740, 0.14, 'square', 0.45, 0.2); titre([140, 80, 140]); ekran('#e08a00'); soyle(soz, 420); },
+    soyle, sozAcik: soz, turkceSesVar: () => !!trSes(),
+    sozDegistir(acik) { try { localStorage.setItem('ucel_pk_soz', acik ? 'acik' : 'kapali'); } catch (e) {} }
   };
 })();
 

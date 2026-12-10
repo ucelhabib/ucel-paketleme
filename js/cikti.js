@@ -185,7 +185,7 @@ const Cikti = (() => {
       table{width:100%;border-collapse:collapse;font-size:3.5mm}th{background:#0a4d8c;color:#fff;text-align:left;padding:2mm;font-size:3.2mm}td{padding:1.6mm 2mm;border-bottom:0.25mm solid #ccc}
       td.s,th.s{text-align:right}td.b{font-weight:700}tfoot td{font-weight:800;border-top:0.5mm solid #0a4d8c;border-bottom:0;font-size:4mm}thead{display:table-header-group}tr{page-break-inside:avoid}
       .alt{margin-top:6mm;font-size:2.8mm;color:#555;display:flex;justify-content:space-between;border-top:0.3mm solid #ccc;padding-top:2mm}</style>
-      <div class="bas"><img src="${L}"><div class="f"><b>${esc(firma.unvan || '')}</b><br>${[firma.web, firma.eposta].filter(Boolean).map(esc).join(' · ')}<br><b style="font-size:4mm;color:#0a4d8c">PAKET KARTI</b> <span style="font-size:2.8mm;color:#0a4d8c;letter-spacing:.2mm">· PACKING LIST · УПАКОВОЧНЫЙ ЛИСТ</span></div></div>
+      <div class="bas"><img src="${L}"><div class="f"><b>${esc(firma.unvan || '')}</b><br>${[firma.web, firma.eposta].filter(Boolean).map(esc).join(' · ')}<br><b style="font-size:4mm;color:#0a4d8c">PAKET TANITIM KARTI</b> <span style="font-size:3.1mm;color:#0a4d8c;letter-spacing:.2mm">· PACKING LIST · УПАКОВОЧНЫЙ ЛИСТ</span></div></div>
       <div class="ana"><div><div class="no">P-${String(pk.no).padStart(2, '0')}</div><div class="kap">KAP NO: ${esc(kapNo(pr.no, pk.no))}</div>
         <div class="prj"><b>Proje:</b> ${esc(pr.no)}${pr.ad ? ' · ' + esc(pr.ad) : ''}${pr.musteri ? '<br><b>Müşteri:</b> ' + esc(pr.musteri) : ''}${pk.aciklama ? '<br><b>Not:</b> ' + esc(pk.aciklama) : ''}</div></div>
         <div class="qr">${qrSvg(kod, 'Q')}<div>${esc(kod)}</div></div></div>
@@ -202,33 +202,28 @@ const Cikti = (() => {
     ust: { h: 30 }, logo: { x: 8, y: 5, w: 62, h: 20 },
     no: { x: 8, y: 36, w: 112, h: 32 }, kap: { x: 8, y: 71, w: 112, h: 11 }, proje: { x: 8, y: 85, w: 112, h: 11 }, isveren: { x: 8, y: 99, w: 112, h: 11 },
     qr: { x: 126, y: 36, w: 76, h: 74 },
-    ozet: { y: 116, h: 18, kutular: ['PARÇA ADEDİ', 'POZ ÇEŞİDİ', 'NET AĞIRLIK (kg)', 'PAKETLEME TARİHİ'] },
-    tablo: { y: 140, bas: 8, satir: 5.6, satirSayi: 18, sutun: [['#', 8, 17, 'c'], ['POZ', 17, 44, 'l'], ['MAL CİNSİ', 44, 104, 'l'], ['PROFİL', 104, 144, 'l'], ['ADET', 144, 162, 'r'], ['BİRİM KG', 162, 182, 'r'], ['NET KG', 182, 202, 'r']] },
+    tablo: { y: 114, bas: 8, satir: 6, satirSayi: 21, sutun: [['#', 8, 17, 'c'], ['POZ', 17, 44, 'l'], ['MAL CİNSİ', 44, 104, 'l'], ['PROFİL', 104, 144, 'l'], ['ADET', 144, 162, 'r'], ['BİRİM KG', 162, 182, 'r'], ['NET KG', 182, 202, 'r']] },
     not: { x: 8, y: 259.5, w: 194, h: 9 }, alt: { y: 271, h: 15 }, serit: { y: 290, h: 7 } };
   PK.tablo.govdeY = PK.tablo.y + PK.tablo.bas; PK.tablo.toplamY = PK.tablo.govdeY + PK.tablo.satir * PK.tablo.satirSayi;
   function pkZemin(L, firma, renkli) {
     const T = PK, K = renkli === false ? '#fff' : T.turuncu;
     const kutu = (k, ek) => `<div style="position:absolute;left:${k.x}mm;top:${k.y}mm;width:${k.w}mm;height:${k.h}mm;background:#fff;border-radius:${T.r}mm;${ek || ''}"></div>`;
     const bas = (x, y, t, h) => `<div style="position:absolute;left:${x}mm;top:${y}mm;${h ? `height:${h}mm;display:flex;align-items:center;` : ''}font-size:2.9mm;font-weight:700;color:${T.lacivert};letter-spacing:.08mm;white-space:nowrap">${t}</div>`;
-    const ozW = (202 - 8 - 3 * 4) / 4;
     let h = `<div style="position:absolute;inset:0;background:${K}"></div>`
       + kutu(T.logo) + `<img src="${L}" style="position:absolute;left:${T.logo.x + 3}mm;top:${T.logo.y + 2}mm;height:${T.logo.h - 4}mm">`
-      + `<div style="position:absolute;right:8mm;top:5mm;text-align:right;color:#fff"><div style="font-size:11mm;font-weight:800;letter-spacing:.4mm;line-height:1">PAKET KARTI</div>
-          <div style="font-size:3.5mm;font-weight:700;letter-spacing:.35mm;margin-top:1.2mm">PACKING LIST · УПАКОВОЧНЫЙ ЛИСТ</div>
-          <div style="font-size:3mm;font-weight:700;margin-top:1.8mm">${esc(firma && firma.unvan || 'ÜÇEL YAPISAL ÇELİK İNŞAAT SAN. TİC. LTD. ŞTİ.')}</div>
-          <div style="font-size:2.9mm;margin-top:.6mm">www.ucelmetal.net · bilgi@ucelmetal.net</div></div>`
+      + `<div style="position:absolute;right:8mm;top:5mm;text-align:right;color:#fff"><div style="font-size:10.5mm;font-weight:800;letter-spacing:.3mm;line-height:1;white-space:nowrap">PAKET TANITIM KARTI</div>
+          <div style="font-size:4.3mm;font-weight:700;letter-spacing:.35mm;margin-top:1.8mm;white-space:nowrap">PACKING LIST · УПАКОВОЧНЫЙ ЛИСТ</div></div>`
       + kutu(T.no) + bas(T.no.x + 2.5, T.no.y + 2, 'PAKET NO')
       + [[T.kap, 'KAP NO'], [T.proje, 'PROJE'], [T.isveren, 'İŞVEREN']].map(([k, t]) => kutu(k) + bas(k.x + 2.5, k.y, t, k.h)).join('')
       + kutu(T.qr)
-      + T.ozet.kutular.map((t, i) => kutu({ x: 8 + i * (ozW + 4), y: T.ozet.y, w: ozW, h: T.ozet.h }) + bas(8 + i * (ozW + 4) + 2.5, T.ozet.y + 1.8, t)).join('')
       + kutu({ x: 8, y: T.tablo.y, w: 194, h: T.tablo.bas + T.tablo.satir * T.tablo.satirSayi + 8 }, 'overflow:hidden')
       + `<div style="position:absolute;left:8mm;top:${T.tablo.y}mm;width:194mm;height:${T.tablo.bas}mm;background:${T.lacivert};border-radius:${T.r}mm ${T.r}mm 0 0"></div>`
       + T.tablo.sutun.map(([t, x1, x2, h]) => `<div style="position:absolute;left:${x1 + 1.5}mm;top:${T.tablo.y}mm;width:${x2 - x1 - 3}mm;height:${T.tablo.bas}mm;display:flex;align-items:center;justify-content:${h === 'r' ? 'flex-end' : h === 'c' ? 'center' : 'flex-start'};color:#fff;font-size:3mm;font-weight:700">${t}</div>`).join('')
       + Array.from({ length: T.tablo.satirSayi }, (_, i) => i % 2 ? `<div style="position:absolute;left:8mm;top:${T.tablo.govdeY + i * T.tablo.satir}mm;width:194mm;height:${T.tablo.satir}mm;background:#F1F4F8"></div>` : '').join('')
       + `<div style="position:absolute;left:8mm;top:${T.tablo.toplamY}mm;width:194mm;height:0.5mm;background:${T.lacivert}"></div>` + bas(10, T.tablo.toplamY + 0.5, 'TOPLAM', 7.5)
       + kutu(T.not) + bas(T.not.x + 2.5, T.not.y, 'NOT', T.not.h)
-      + [[8, 'PAKETLEYEN'], [107, 'KONTROL EDEN']].map(([x, t]) => kutu({ x, y: T.alt.y, w: 95, h: T.alt.h }) + bas(x + 2.5, T.alt.y + 1.5, t) + bas(x + 60, T.alt.y + 1.5, 'İMZA')).join('')
-      + `<div style="position:absolute;left:0;top:${T.serit.y}mm;width:210mm;height:${T.serit.h}mm;background:${T.lacivert};color:#fff;font-size:3mm;display:flex;align-items:center;justify-content:center;letter-spacing:.2mm">Bu kart paketten sökülmemelidir · www.ucelmetal.net</div>`;
+      + [[8, 'PAKETLEYEN · TARİH'], [107, 'KONTROL EDEN']].map(([x, t]) => kutu({ x, y: T.alt.y, w: 95, h: T.alt.h }) + bas(x + 2.5, T.alt.y + 1.5, t) + bas(x + 70, T.alt.y + 1.5, 'İMZA')).join('')
+      + `<div style="position:absolute;left:0;top:${T.serit.y}mm;width:210mm;height:${T.serit.h}mm;background:${T.lacivert};color:#fff;font-size:3mm;display:flex;align-items:center;justify-content:center;letter-spacing:.2mm">Bu kart paketten sökülmemelidir</div>`;
     return h;
   }
   // Matbaa kartına veri basımı. ayar: { kaydir_x, kaydir_y }, sec.deneme: zemini de bas (düz kâğıtta deneme)
@@ -239,7 +234,6 @@ const Cikti = (() => {
     const adet = grup.reduce((s, x) => s + x.adet, 0), kg = grup.reduce((s, x) => s + x.adet * x.birim_kg, 0);
     const kod = paketKod(pr.no, pk.no), sayfaSay = Math.max(1, Math.ceil(grup.length / T.tablo.satirSayi));
     const sag = (k, t, boy, ek) => `<div data-sig="${(k.w - 26).toFixed(1)}" style="position:absolute;right:${210 - k.x - k.w + 3}mm;top:${k.y}mm;height:${k.h}mm;display:flex;align-items:center;justify-content:flex-end;font-size:${boy}mm;font-weight:700;white-space:nowrap;${ek || ''}">${t}</div>`;
-    const ozW = (202 - 8 - 3 * 4) / 4;
     let sayfalar = '';
     for (let sy = 0; sy < sayfaSay; sy++) {
       const parca = grup.slice(sy * T.tablo.satirSayi, (sy + 1) * T.tablo.satirSayi);
@@ -251,14 +245,13 @@ const Cikti = (() => {
         + sag(T.isveren, esc(basBuyuk(pr.musteri || '')), 5)
         + `<div style="position:absolute;left:${T.qr.x + (T.qr.w - 62) / 2}mm;top:${T.qr.y + 3}mm;width:62mm;height:62mm">${qrSvg(kod, 'Q').replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</div>`
         + `<div style="position:absolute;left:${T.qr.x}mm;top:${T.qr.y + 66.5}mm;width:${T.qr.w}mm;text-align:center;font-size:3mm;font-weight:700">${esc(kod)}</div>`
-        + [adet, grup.length, sayi(kg, 1), tarihSaat(pk.kapanis || pk.created_at)].map((t, i) => `<div style="position:absolute;left:${8 + i * (ozW + 4)}mm;top:${T.ozet.y + 6}mm;width:${ozW - 3}mm;height:${T.ozet.h - 6}mm;display:flex;align-items:center;justify-content:flex-end;font-size:${i === 3 ? 4.2 : 7}mm;font-weight:800">${typeof t === 'number' ? t : esc(t)}</div>`).join('')
         + parca.map((x, i) => { const y = T.tablo.govdeY + i * T.tablo.satir, deg = [sy * T.tablo.satirSayi + i + 1, x.poz, x.ad || '', x.profil || '', x.adet, sayi(x.birim_kg, 1), sayi(x.adet * x.birim_kg, 1)];
-          return T.tablo.sutun.map(([, x1, x2, h], j) => `<div style="position:absolute;${h === 'r' ? `right:${210 - x2 + 1.5}mm` : `left:${x1 + 1.5}mm`};top:${y}mm;height:${T.tablo.satir}mm;display:flex;align-items:center;${h === 'c' ? `width:${x2 - x1 - 3}mm;justify-content:center;` : ''}font-size:3.4mm;${j === 1 || j === 4 ? 'font-weight:700;' : ''}white-space:nowrap"${h === 'c' ? '' : ` data-sig="${(x2 - x1 - 3).toFixed(1)}"`}>${esc(deg[j])}</div>`).join(''); }).join('')
+          return T.tablo.sutun.map(([, x1, x2, h], j) => `<div style="position:absolute;${h === 'r' ? `right:${210 - x2 + 1.5}mm` : `left:${x1 + 1.5}mm`};top:${y}mm;height:${T.tablo.satir}mm;display:flex;align-items:center;${h === 'c' ? `width:${x2 - x1 - 3}mm;justify-content:center;` : ''}font-size:3.8mm;${j === 1 || j === 4 ? 'font-weight:700;' : ''}white-space:nowrap"${h === 'c' ? '' : ` data-sig="${(x2 - x1 - 3).toFixed(1)}"`}>${esc(deg[j])}</div>`).join(''); }).join('')
         + (sy === sayfaSay - 1
           ? `<div style="position:absolute;left:144mm;top:${T.tablo.toplamY + 0.5}mm;width:16.5mm;height:7.5mm;display:flex;align-items:center;justify-content:flex-end;font-size:4mm;font-weight:800">${adet}</div>
              <div style="position:absolute;left:182mm;top:${T.tablo.toplamY + 0.5}mm;width:18.5mm;height:7.5mm;display:flex;align-items:center;justify-content:flex-end;font-size:4mm;font-weight:800">${sayi(kg, 1)}</div>`
           : `<div style="position:absolute;left:40mm;top:${T.tablo.toplamY + 0.5}mm;width:160mm;height:7.5mm;display:flex;align-items:center;justify-content:flex-end;font-size:3.6mm;font-weight:700">Devamı sonraki sayfada →</div>`)
-        + `<div data-sig="55" style="position:absolute;left:10.5mm;top:${T.alt.y + 6}mm;font-size:4.2mm;font-weight:700;white-space:nowrap">${esc(pk.kapatan || pk.olusturan || '')}</div>`
+        + `<div data-sig="62" style="position:absolute;left:10.5mm;top:${T.alt.y + 5.5}mm;font-size:4mm;font-weight:700;white-space:nowrap;line-height:1.15">${esc(pk.kapatan || pk.olusturan || '')}<br><span style="font-size:3.4mm;font-weight:600">${esc(tarihSaat(pk.kapanis || pk.created_at))}</span></div>`
         + (pk.aciklama ? `<div data-sig="${T.not.w - 16}" style="position:absolute;left:${T.not.x + 12}mm;top:${T.not.y}mm;height:${T.not.h}mm;display:flex;align-items:center;font-size:4mm;font-weight:700;white-space:nowrap">${esc(pk.aciklama)}</div>` : '');
       sayfalar += `<div class="sayfa"><div style="position:absolute;inset:0;transform:translate(${kx}mm,${ky}mm)">${d}</div></div>`;
     }
