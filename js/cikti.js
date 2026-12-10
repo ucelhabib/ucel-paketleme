@@ -205,6 +205,10 @@ const Cikti = (() => {
     tablo: { y: 114, bas: 8, satir: 6, satirSayi: 21, sutun: [['#', 8, 17, 'c'], ['POZ', 17, 44, 'l'], ['MAL CİNSİ', 44, 104, 'l'], ['PROFİL', 104, 144, 'l'], ['ADET', 144, 162, 'r'], ['BİRİM KG', 162, 182, 'r'], ['NET KG', 182, 202, 'r']] },
     not: { x: 8, y: 259.5, w: 194, h: 9 }, alt: { y: 271, h: 15 }, serit: { y: 290, h: 7 } };
   PK.tablo.govdeY = PK.tablo.y + PK.tablo.bas; PK.tablo.toplamY = PK.tablo.govdeY + PK.tablo.satir * PK.tablo.satirSayi;
+  // Alt şerit simgeleri (vektör, beyaz çizgi): web = dünya, mail = zarf
+  const PK_SIMGE = {
+    web: '<svg viewBox="0 0 24 24" style="width:3.6mm;height:3.6mm;flex:none" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></svg>',
+    mail: '<svg viewBox="0 0 24 24" style="width:3.8mm;height:3.8mm;flex:none" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4.5" width="20" height="15" rx="2"/><path d="M2.5 6l9.5 7 9.5-7"/></svg>' };
   function pkZemin(L, firma, renkli) {
     const T = PK, K = renkli === false ? '#fff' : T.turuncu;
     const kutu = (k, ek) => `<div style="position:absolute;left:${k.x}mm;top:${k.y}mm;width:${k.w}mm;height:${k.h}mm;background:#fff;border-radius:${T.r}mm;${ek || ''}"></div>`;
@@ -223,7 +227,10 @@ const Cikti = (() => {
       + `<div style="position:absolute;left:8mm;top:${T.tablo.toplamY}mm;width:194mm;height:0.5mm;background:${T.lacivert}"></div>` + bas(10, T.tablo.toplamY + 0.5, 'TOPLAM', 7.5)
       + kutu(T.not) + bas(T.not.x + 2.5, T.not.y, 'NOT', T.not.h)
       + [[8, 'PAKETLEYEN · TARİH'], [107, 'KONTROL EDEN']].map(([x, t]) => kutu({ x, y: T.alt.y, w: 95, h: T.alt.h }) + bas(x + 2.5, T.alt.y + 1.5, t) + bas(x + 70, T.alt.y + 1.5, 'İMZA')).join('')
-      + `<div style="position:absolute;left:0;top:${T.serit.y}mm;width:210mm;height:${T.serit.h}mm;background:${T.lacivert};color:#fff;font-size:3mm;display:flex;align-items:center;justify-content:center;letter-spacing:.2mm">Bu kart paketten sökülmemelidir</div>`;
+      + `<div style="position:absolute;left:0;top:${T.serit.y}mm;width:210mm;height:${T.serit.h}mm;background:${T.lacivert};color:#fff;font-size:3mm;letter-spacing:.2mm">`
+      + `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">Bu kart paketten sökülmemelidir</div>`
+      + [['left', (firma && firma.web) || '', PK_SIMGE.web], ['right', (firma && firma.eposta) || '', PK_SIMGE.mail]].filter(([, t]) => t).map(([y, t, ik]) => `<div style="position:absolute;${y}:8mm;top:0;height:100%;display:flex;align-items:center;gap:1.4mm;font-weight:700;white-space:nowrap">${ik}${esc(t)}</div>`).join('')
+      + `</div>`;
     return h;
   }
   // Matbaa kartına veri basımı. ayar: { kaydir_x, kaydir_y }, sec.deneme: zemini de bas (düz kâğıtta deneme)
