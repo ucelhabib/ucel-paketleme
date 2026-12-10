@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.9';
+const SURUM = '1.5.10';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,10 +71,29 @@ async function is(fn, hataMetni) {
     if (e.oturum) { await Api.cikis(); return baslat(); }
     if (e.cihaz) return baslat();
     toast((hataMetni ? hataMetni + ': ' : '') + e.message, 'hata', 6000);
+    if (e.onizleme) return;
     throw e;
   }
 }
-const rpc = (ad, arg) => Api.rpc(ad, arg);
+// Önizleme: yönetici bir kullanıcının ekranını onun rolüyle görür; yalnız okuma yapılır, sunucuya hiçbir değişiklik gitmez
+const OKUMA_RPC = new Set(['ps_ben', 'ps_ana_ozet', 'ps_arac_veri', 'ps_araclar_liste', 'ps_ayarlar_oku', 'ps_cihaz_liste', 'ps_kayit_liste', 'ps_kullanicilar', 'ps_paket_veri', 'ps_proje_parcalar', 'ps_proje_veri', 'ps_projeler_liste', 'ps_yedek_durum']);
+const ONIZLEME_UYARI = 'Önizlemede değişiklik yapılmaz. Üstteki "Önizlemeden çık" ile kendi ekranınıza dönün.';
+const rpc = (ad, arg) => S.onizleme && !OKUMA_RPC.has(ad) ? Promise.reject(Object.assign(new Error(ONIZLEME_UYARI), { onizleme: true })) : Api.rpc(ad, arg);
+function onizlemeBasla(u) {
+  if (S.onizleme || !S.ben || S.ben.rol !== 'yonetici') return;
+  Okuyucu.kapat();
+  S.onizleme = { gercek: S.ben };
+  S.ben = Object.assign({}, S.ben, { ad: u.ad, rol: u.rol });
+  Api.saltAyarla(true);
+  if ((location.hash || '#') === '#') yonlendir(); else location.hash = '#';
+}
+function onizlemeBitir() {
+  if (!S.onizleme) return;
+  Okuyucu.kapat();
+  S.ben = S.onizleme.gercek; S.onizleme = null;
+  Api.saltAyarla(false);
+  if (location.hash === '#yonetim/kullanici') yonlendir(); else location.hash = '#yonetim/kullanici';
+}
 // Sayfa verisi: beklerken başka sayfaya geçildiyse eski sayfa çizilmez
 async function sayfaVeri(fn) { const tk = S.tok; const r = await is(fn); if (tk !== S.tok) throw Object.assign(new Error('eski sayfa'), { eski: true }); return r; }
 
@@ -96,7 +115,7 @@ function sifreDugmeleri(kap) {
 }
 
 // ================= durum =================
-const S = { ben: null, ayar: null, cihaz: null };
+const S = { ben: null, ayar: null, cihaz: null, onizleme: null };
 const kok = () => $('#uygulama');
 
 function cihazId() {
@@ -145,18 +164,19 @@ const Kuyruk = (() => {
   }
   // Kaydedilemezse null döner: okutma tabletin hafızasına yazılamadı
   function ekle(o) {
+    if (S.onizleme) return null;
     const l = oku();
     const x = Object.assign({ id: yeniKimlik(), zaman: Date.now(), kullanici: S.ben && S.ben.user_id }, o);
     l.push(x); return yaz(l) ? x : null;
   }
-  function kaldir(id) { yaz(oku().filter(x => x.id !== id)); }
+  function kaldir(id) { if (S.onizleme) return; yaz(oku().filter(x => x.id !== id)); }
   function temizle(f) { const l = oku(); const k = l.filter(x => !(benim(x) && f(x))); if (k.length !== l.length) yaz(k); }
-  function tekrar(id) { const l = oku(), x = l.find(k => k.id === id); if (x) { delete x.sorun; yaz(l); } return gonder(); }
+  function tekrar(id) { if (S.onizleme) return Promise.resolve(0); const l = oku(), x = l.find(k => k.id === id); if (x) { delete x.sorun; yaz(l); } return gonder(); }
   function liste(f) { return oku().filter(x => benim(x) && (!f || f(x))); }
   // Çalışan gönderim varsa aynısını bekler
   function gonder() {
     if (calisan) return calisan;
-    if (!oturumBenim() || !navigator.onLine) return Promise.resolve(0);
+    if (S.onizleme || !oturumBenim() || !navigator.onLine) return Promise.resolve(0);
     calisan = (async () => {
       await null; // gövde, calisan atandıktan sonra çalışsın (yoksa boş kuyrukta finally önce çalışır ve calisan takılı kalır)
       let gonderilen = 0;
@@ -236,6 +256,8 @@ async function rpcSakli(ad, arg) {
 
 async function baslat() {
   Okuyucu.kapat();
+  if (S.onizleme) { S.ben = S.onizleme.gercek; S.onizleme = null; }
+  Api.saltAyarla(false);
   if (!Api.girisVar()) return girisEkrani();
   kok().innerHTML = '<div class="yukleniyor">Bağlanıyor…</div>';
   let durum;
@@ -272,7 +294,7 @@ async function baslat() {
 }
 
 function girisEkrani(mesaj) {
-  S.ben = null; S.cevrimdisiBasladi = false;
+  S.ben = null; S.onizleme = null; Api.saltAyarla(false); S.cevrimdisiBasladi = false;
   try { localStorage.removeItem('ucel_pk_ben'); } catch (e) {}
   Onbellek.sil();
   window.onhashchange = null;
@@ -312,6 +334,7 @@ function cihazEkrani(durum) {
 }
 
 function sifreEkrani(zorunlu) {
+  if (S.onizleme) { toast(ONIZLEME_UYARI, 'hata', 6000); return Promise.resolve(null); }
   const icerik = `${zorunlu ? '<div class="uyari mavi">İlk girişiniz. Devam etmek için kendinize yeni bir şifre belirleyin.</div>' : ''}
     <label class="alan"><span>Yeni şifre (en az 8 karakter)</span><input type="password" name="s1" autocomplete="new-password"></label>
     <label class="alan"><span>Yeni şifre (tekrar)</span><input type="password" name="s2" autocomplete="new-password"></label><div class="hata"></div>`;
@@ -332,7 +355,7 @@ function sifreEkrani(zorunlu) {
 // ================= çerçeve =================
 function cerceve(baslik, altBaslik, sekmeler, aktif) {
   const b = S.ben;
-  kok().innerHTML = `<header class="ust"><div class="logo" onclick="location.hash='#'"><img src="ucel-logo.png" alt="Üçel"></div>
+  kok().innerHTML = `<header class="ust${S.onizleme ? ' onz' : ''}"><div class="logo" onclick="location.hash='#'"><img src="ucel-logo.png" alt="Üçel"></div>
     <div class="baslik">${esc(baslik)}<small>${esc(altBaslik || 'Paketleme ve Sevkiyat')} · v${SURUM}</small></div><div class="bosluk"></div>
     <nav class="ust-git">${(() => { const hs = (location.hash || '#').split('/')[0] || '#'; return [['#', '🏠', 'Ana sayfa'], ...(b.rol === 'sevkiyat' ? [] : [['#araclar', '🚚', 'Sevkiyatlar']]), ...(b.rol === 'yonetici' ? [['#yonetim', '⚙️', 'Yönetim']] : [])]
       .map(([h, i, t]) => `<a href="${h}" class="${(hs === h || (h === '#' && hs === '')) ? 'aktif' : ''}"><span>${i}</span><b>${t}</b></a>`).join(''); })()}</nav>
@@ -340,9 +363,11 @@ function cerceve(baslik, altBaslik, sekmeler, aktif) {
     <div class="saat" id="saat"></div>
     <div class="kisi">${esc(b.ad)}<br><small>${ROL_AD[b.rol] || b.rol}</small></div>
     <button class="ikon" id="menuBtn" title="Menü">☰</button></header>
+    ${S.onizleme ? `<div class="onizleme-serit"><span>👁 <b>${esc(b.ad)}</b> (${ROL_AD[b.rol] || b.rol}) ekranını görüyorsunuz · önizleme, değişiklik yapılmaz</span><button class="btn kucuk" id="onzCik">Önizlemeden çık</button></div>` : ''}
     ${sekmeler ? `<nav class="sekmeler">${sekmeler.map(s => `<a href="${s[0]}" class="${s[0] === aktif ? 'aktif' : ''}">${esc(s[1])}</a>`).join('')}</nav>` : ''}
     <main id="icerik"><div class="yukleniyor">Yükleniyor…</div></main>`;
   $('#menuBtn').onclick = menu;
+  if (S.onizleme) $('#onzCik').onclick = onizlemeBitir;
   $('#kuyrukRozet').onclick = () => Kuyruk.sorunlarPenceresi();
   Kuyruk.rozet();
   saatYaz();
@@ -408,7 +433,7 @@ function selam() { const h = new Date().getHours(); return h < 11 ? 'Günaydın'
 function belgeEksik(a) { const b = a.belge || {}; return a.durum === 'kapali' && (!b.kantar || !b.irsaliye || a.kantar_kg == null); }
 function kantarFark(a) { return a.durum === 'kapali' && a.kantar_kg != null && a.kg > 0 ? (a.kantar_kg - a.kg) / a.kg * 100 : null; }
 async function anaSayfa() {
-  const r = S.ben.rol, yon = r === 'yonetici', muh = r === 'muhasebe', sevkci = r !== 'muhasebe';
+  const r = S.ben.rol, yon = r === 'yonetici', muh = r === 'muhasebe';
   const m = cerceve('Paketleme ve Sevkiyat', 'Üçel Yapısal Çelik');
   const [projeler, araclar, oz, cihaz, yedek] = await sayfaVeri(() => Promise.all([
     rpc('ps_projeler_liste'), rpc('ps_araclar_liste'), rpc('ps_ana_ozet'),
@@ -460,7 +485,7 @@ async function anaSayfa() {
     return `<div class="psatir" data-p="${p.id}">
       <div class="pbas"><div class="pno">${esc(p.no)}</div><div class="pad"><b>${esc(p.ad || '')}</b><span>${esc(p.musteri || '')}</span></div></div>
       <div class="pdurum">${ilerlemeCubugu(p)}<div class="kucuk soluk">Paket ${yuz(p.paket_kg)} · Sevk ${yuz(p.sevk_kg)} · Kalan ${ton(Math.max(0, t - p.paket_kg))} · ${p.paket_sayisi} paket, ${p.arac_sayisi} araç</div></div>
-      <div class="pdug">${p.durum === 'aktif' && sevkci ? `<button class="btn turuncu kucukb" data-g="#paketle/${p.id}">📦 Paketle</button><button class="btn kucukb" data-g="#yukle/${p.id}">🚚 Yükle</button>${yon ? `<button class="btn ikincil kucukb" data-g="#etiket/${p.id}" title="Poz Etiketi bas">🏷️</button>` : ''}` : ''}<button class="btn ikincil kucukb" data-g="#proje/${p.id}">Aç</button></div></div>`;
+      <div class="pdug"><button class="btn ikincil kucukb" data-g="#proje/${p.id}">Aç</button></div></div>`;
   }).join('');
   // Ana sayfa yalnız projeler (8 Aralık): ayrıntılar projenin içinde; devam eden / kapanmış / tümü seçimi
   let secim = 'aktif'; try { secim = localStorage.getItem('ucel_pk_proje_secim') || 'aktif'; } catch (e) {}
@@ -868,6 +893,7 @@ async function paketlemeSayfa(projeId, paketId) {
     yerTutucu: 'Poz Etiketini okutun veya yazın', bosMetin: 'Okutmaya hazır', kameraBaslik: 'Poz Etiketini çerçeveye tutun',
     donustur: k => elleKodPoz(p.no, k, v.pozlar),
     okut: async (kod, elle) => {
+      if (S.onizleme) { alan.goster('uyar', 'Önizlemede okutma yapılmaz'); return; }
       const fn = elle ? 'ps_okut_elle' : 'ps_okut_tek', elleAdet = (elle && elle.adet) || null;
       const sirayaAl = async kimlik => {
         const d = pozKodDenetle(kod, p.no, v.pozlar);
@@ -1115,6 +1141,7 @@ async function yuklemeSayfa(projeId, aracId) {
     yerTutucu: 'Paket Kartını okutun veya paket no yazın', bosMetin: 'Okutmaya hazır', kameraBaslik: 'Paket Kartındaki karekodu tutun',
     donustur: k => elleKodPaket(p.no, k),
     okut: async (kod, elle) => {
+      if (S.onizleme) { alan.goster('uyar', 'Önizlemede okutma yapılmaz'); return; }
       const fn = elle ? 'ps_arac_paket_elle' : 'ps_arac_paket_tek';
       const sirayaAl = kimlik => {
         const d = paketKodDenetle(kod, p.no, v.paketler);
@@ -1201,6 +1228,7 @@ async function resmiKucult(dosya, enBuyuk, kalite) {
 }
 async function fotoYukle(aracId, tur, dosyalar) {
   if (!dosyalar.length) return;
+  if (S.onizleme) return toast(ONIZLEME_UYARI, 'hata', 6000);
   let n = 0;
   for (const d0 of dosyalar) {
     toast(`Yükleniyor ${++n}/${dosyalar.length}…`, '', 20000);
@@ -1221,6 +1249,7 @@ async function paketSilTam(paketId, fotolar) {
 }
 async function paketFotoYukle(paketId, dosyalar) {
   if (!dosyalar.length) return;
+  if (S.onizleme) return toast(ONIZLEME_UYARI, 'hata', 6000);
   let n = 0;
   for (const d0 of dosyalar) {
     toast(`Fotoğraf yükleniyor ${++n}/${dosyalar.length}…`, '', 20000);
@@ -1518,8 +1547,9 @@ async function yonetimSayfa(sekme) {
       <div class="tablo-kap"><table class="tablo"><thead><tr><th>Ad</th><th>Kullanıcı adı</th><th>Rol</th><th>Durum</th><th>Son giriş</th><th></th></tr></thead><tbody>
       ${l.map(u => `<tr><td class="kalin">${esc(u.ad)}</td><td>${esc(u.eposta.replace(/@ucel\.com$/, ''))}<br><span class="soluk kucuk">${esc(u.eposta)}</span></td><td>${ROL_AD[u.rol]}</td>
         <td>${u.aktif ? '<span class="rozet yesil">Aktif</span>' : '<span class="rozet">Pasif</span>'}${u.sifre_degismeli ? ' <span class="rozet sari">ilk şifre</span>' : ''}</td><td class="kucuk">${tarihSaat(u.son_giris)}</td>
-        <td style="text-align:right"><button class="btn kucuk ikincil" data-d="${u.user_id}">Düzenle</button> <button class="btn kucuk ikincil" data-s="${u.user_id}">Şifre ver</button></td></tr>`).join('')}</tbody></table></div>
+        <td style="text-align:right;white-space:nowrap">${u.rol !== 'yonetici' && u.aktif ? `<button class="btn kucuk" data-o="${u.user_id}" title="Programı bu kişinin gördüğü gibi açar; değişiklik yapılmaz">👁 Ekranını gör</button> ` : ''}<button class="btn kucuk ikincil" data-d="${u.user_id}">Düzenle</button> <button class="btn kucuk ikincil" data-s="${u.user_id}">Şifre ver</button></td></tr>`).join('')}</tbody></table></div>
       <div class="uyari mavi" style="margin-top:14px"><b>Roller:</b> Yönetici her şeyi yapar. Sevkiyat paketler, etiket basar, araç yükler. Muhasebe araçları görür, kantar ve irsaliye ekler, çeki listesini indirir.</div>`;
+    $$('[data-o]', m).forEach(b => b.onclick = () => { const u = l.find(x => x.user_id === b.dataset.o); if (u) onizlemeBasla(u); });
     const rolSec = v => `<select name="rol">${Object.entries(ROL_AD).map(([k, a]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${a}</option>`).join('')}</select>`;
     $('#ekle').onclick = async () => {
       const b = await pencere('Kullanıcı ekle', `<label class="alan"><span>Ad soyad</span><input type="text" name="ad"></label>

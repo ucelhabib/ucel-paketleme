@@ -104,7 +104,11 @@ const Api = (() => {
     kaydet(null);
     if (t) { try { await fetch(SB_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + t } }); } catch (e) {} }
   }
+  // Önizleme (yönetici başka kullanıcının ekranına bakarken): hiçbir yazma isteği gitmez
+  let salt = false;
+  const saltDenetle = () => { if (salt) throw Object.assign(new Error('Önizlemede değişiklik yapılmaz. Üstteki "Önizlemeden çık" ile kendi ekranınıza dönün.'), { onizleme: true }); };
   async function sifreDegistir(yeni) {
+    saltDenetle();
     const t = await token();
     const r = await istek(SB_URL + '/auth/v1/user', {
       method: 'PUT', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
@@ -138,6 +142,7 @@ const Api = (() => {
 
   // Depolama
   async function dosyaYukle(yol, blob, mime) {
+    saltDenetle();
     const t = await token();
     const r = await istek(SB_URL + '/storage/v1/object/paketleme/' + yol.split('/').map(encodeURIComponent).join('/'), {
       method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + t, 'Content-Type': mime || 'application/octet-stream', 'x-upsert': 'false' },
@@ -154,6 +159,7 @@ const Api = (() => {
     return r.blob();
   }
   async function dosyaSil(yol) {
+    saltDenetle();
     const t = await token();
     const r = await istek(SB_URL + '/storage/v1/object/paketleme', {
       method: 'DELETE', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
@@ -162,5 +168,5 @@ const Api = (() => {
     if (!r.ok) throw new Error('Dosya silinemedi: ' + await hataMetni(r));
   }
 
-  return { sadeAd, giris, cikis, rpc, sifreDegistir, dosyaYukle, dosyaAl, dosyaSil, girisVar: () => !!oturum, eposta: () => oturum && oturum.eposta };
+  return { sadeAd, giris, cikis, rpc, sifreDegistir, dosyaYukle, dosyaAl, dosyaSil, saltAyarla: v => { salt = !!v; }, girisVar: () => !!oturum, eposta: () => oturum && oturum.eposta };
 })();

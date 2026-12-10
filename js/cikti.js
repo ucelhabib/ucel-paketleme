@@ -88,12 +88,12 @@ const Cikti = (() => {
   }
   // Yeni etikete basılacak yerler (sağa yaslı, x = sağ kenar; *_yuk kutusunda dikey ortalı)
   const YENI_ETIKET = { tur: 'yeni', hizala: 'sag', yazi: 'Calibri, Carlito, Arial, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0, alan_sol: 30,
-    poz_x: 67.8, poz_y: 1.6, poz_boy: 9.2, poz_yuk: 11.5, poz_sol: 37, sira_ayri: true, sira_x: 26.2, sira_y: 6.2, sira_boy: 3.3, sira_w: 10, sira_yuk: 7,
-    proje_x: 48.1, proje_y: 14.2, proje_yuk: 8.0, proje_boy: 4.0, proje_sol: 9.8, proje_bicim: 'ad_no',
-    isveren_x: 48.1, isveren_y: 22.9, isveren_yuk: 8.0, isveren_boy: 4.0, isveren_sol: 11.9,
-    imal_x: 48.1, imal_y: 31.6, imal_yuk: 8.0, imal_boy: 4.0, imal_sol: 13.5, imal_metin: 'Türkiye / Konya',
-    kontrol_x: 67.8, kontrol_y: 40.3, kontrol_yuk: 8.0, kontrol_boy: 4.0, kontrol_sol: 18.4, kontrol_metin: 'Süleyman Solmaz',
-    qr_x: 68.3, qr_y: 17.9, qr_mm: 18, qr_bosluk: 0.9, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
+    poz_x: 67.0, poz_y: 1.6, poz_boy: 9.2, poz_yuk: 11.5, poz_sol: 37.5, sira_ayri: true, sira_x: 27.2, sira_y: 5.0, sira_boy: 3.0, sira_w: 9.0, sira_yuk: 7.6,
+    proje_x: 47.3, proje_y: 14.2, proje_yuk: 8.0, proje_boy: 4.0, proje_sol: 11.3, proje_bicim: 'ad_no',
+    isveren_x: 47.3, isveren_y: 22.9, isveren_yuk: 8.0, isveren_boy: 4.0, isveren_sol: 13.4,
+    imal_x: 47.3, imal_y: 31.6, imal_yuk: 8.0, imal_boy: 4.0, imal_sol: 15.0, imal_metin: 'Türkiye / Konya',
+    kontrol_x: 67.0, kontrol_y: 40.3, kontrol_yuk: 8.0, kontrol_boy: 4.0, kontrol_sol: 19.9, kontrol_metin: 'Süleyman Solmaz',
+    qr_x: 68.0, qr_y: 18.2, qr_mm: 17.4, qr_bosluk: 0.9, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
   const METIN_ALAN = ['imal_metin', 'kontrol_metin', 'sira_goster', 'sira_ayri', 'hizala', 'yazi', 'proje_bicim', 'tur'];
   // "kazakistan" → "Kazakistan" (Türkçe büyük harf)
   const basBuyuk = t => String(t || '').trim().split(/\s+/).map(k => k ? k.charAt(0).toLocaleUpperCase('tr') + k.slice(1) : k).join(' ');
