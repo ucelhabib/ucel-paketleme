@@ -185,7 +185,7 @@ const Cikti = (() => {
       table{width:100%;border-collapse:collapse;font-size:3.5mm}th{background:#0a4d8c;color:#fff;text-align:left;padding:2mm;font-size:3.2mm}td{padding:1.6mm 2mm;border-bottom:0.25mm solid #ccc}
       td.s,th.s{text-align:right}td.b{font-weight:700}tfoot td{font-weight:800;border-top:0.5mm solid #0a4d8c;border-bottom:0;font-size:4mm}thead{display:table-header-group}tr{page-break-inside:avoid}
       .alt{margin-top:6mm;font-size:2.8mm;color:#555;display:flex;justify-content:space-between;border-top:0.3mm solid #ccc;padding-top:2mm}</style>
-      <div class="bas"><img src="${L}"><div class="f"><b>${esc(firma.unvan || '')}</b><br>${esc(firma.web || '')} · ${esc(firma.eposta || '')}<br><b style="font-size:4mm;color:#0a4d8c">PAKET KARTI</b></div></div>
+      <div class="bas"><img src="${L}"><div class="f"><b>${esc(firma.unvan || '')}</b><br>${[firma.web, firma.eposta].filter(Boolean).map(esc).join(' · ')}<br><b style="font-size:4mm;color:#0a4d8c">PAKET KARTI</b> <span style="font-size:2.8mm;color:#0a4d8c;letter-spacing:.2mm">· PACKING LIST · УПАКОВОЧНЫЙ ЛИСТ</span></div></div>
       <div class="ana"><div><div class="no">P-${String(pk.no).padStart(2, '0')}</div><div class="kap">KAP NO: ${esc(kapNo(pr.no, pk.no))}</div>
         <div class="prj"><b>Proje:</b> ${esc(pr.no)}${pr.ad ? ' · ' + esc(pr.ad) : ''}${pr.musteri ? '<br><b>Müşteri:</b> ' + esc(pr.musteri) : ''}${pk.aciklama ? '<br><b>Not:</b> ' + esc(pk.aciklama) : ''}</div></div>
         <div class="qr">${qrSvg(kod, 'Q')}<div>${esc(kod)}</div></div></div>
@@ -214,8 +214,9 @@ const Cikti = (() => {
     let h = `<div style="position:absolute;inset:0;background:${K}"></div>`
       + kutu(T.logo) + `<img src="${L}" style="position:absolute;left:${T.logo.x + 3}mm;top:${T.logo.y + 2}mm;height:${T.logo.h - 4}mm">`
       + `<div style="position:absolute;right:8mm;top:5mm;text-align:right;color:#fff"><div style="font-size:11mm;font-weight:800;letter-spacing:.4mm;line-height:1">PAKET KARTI</div>
-          <div style="font-size:3.4mm;font-weight:700;margin-top:2.5mm">${esc(firma && firma.unvan || 'ÜÇEL YAPISAL ÇELİK İNŞAAT SAN. TİC. LTD. ŞTİ.')}</div>
-          <div style="font-size:3.2mm;margin-top:1mm">www.ucelmetal.net · bilgi@ucelmetal.net</div></div>`
+          <div style="font-size:3.5mm;font-weight:700;letter-spacing:.35mm;margin-top:1.2mm">PACKING LIST · УПАКОВОЧНЫЙ ЛИСТ</div>
+          <div style="font-size:3mm;font-weight:700;margin-top:1.8mm">${esc(firma && firma.unvan || 'ÜÇEL YAPISAL ÇELİK İNŞAAT SAN. TİC. LTD. ŞTİ.')}</div>
+          <div style="font-size:2.9mm;margin-top:.6mm">www.ucelmetal.net · bilgi@ucelmetal.net</div></div>`
       + kutu(T.no) + bas(T.no.x + 2.5, T.no.y + 2, 'PAKET NO')
       + [[T.kap, 'KAP NO'], [T.proje, 'PROJE'], [T.isveren, 'İŞVEREN']].map(([k, t]) => kutu(k) + bas(k.x + 2.5, k.y, t, k.h)).join('')
       + kutu(T.qr)
