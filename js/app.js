@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.4';
+const SURUM = '1.5.5';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1268,13 +1268,21 @@ async function etiketSayfa(projeId) {
     <div class="kart" style="margin-top:12px"><h3 style="margin-top:0">Hangi etiketler basılsın?</h3>
       <div class="iki"><label class="alan"><span>Seçim</span><select id="kapsam"><option value="eksik">Paketlenmemiş parçalar (önerilen)</option><option value="hepsi">Listedeki tüm parçalar</option><option value="secili">Aşağıda işaretlediklerim</option></select></label>
       <label class="alan"><span>Sayfada başlanacak etiket (kullanılmış sayfa için)</span><select id="bas">${Array.from({ length: sayfaBasi }, (_, i) => `<option value="${i + 1}">${i + 1}. etiket (${Math.floor(i / (a.sutun || 3)) + 1}. satır, ${i % (a.sutun || 3) + 1}. sütun)</option>`).join('')}</select></label>
-      <label class="alan"><span>Etiket kâğıdı</span><select id="mod"><option value="hazir">Hazır baskılı turuncu etiket</option><option value="tam">Düz beyaz etiket (logo ve başlıklar da basılır)</option></select></label></div>
+      <label class="alan"><span>Hangi etiket kâğıdı?</span><select id="mod"><option value="eski">Eski turuncu etiket (elimdeki stok)</option><option value="yeni">Yeni matbaa etiketi (İŞVEREN alanlı)</option><option value="beyaz">Düz beyaz etiket kâğıdı (tasarımın tamamı basılır)</option></select></label></div>
       <div class="uyari mavi" id="ozet"></div>
       <div class="satir"><button class="btn turuncu buyuk" id="bas1">🖨️ Etiketleri yazdır</button><button class="btn ikincil" id="dene">Hizalama deneme sayfası</button></div>
       <p class="soluk kucuk">Yazdırırken ölçek <b>%100 / Gerçek boyut</b> olmalı, "Sayfaya sığdır" kapalı olmalı.</p></div>
     <div class="tablo-kap"><table class="tablo"><thead><tr><th><input type="checkbox" id="hepsiSec"></th><th>Poz</th><th>Mal cinsi</th><th>Profil</th><th class="sayi">Adet</th><th class="sayi">Paketli</th><th>Tür</th></tr></thead><tbody>
       ${v.pozlar.map(o => `<tr class="sec-satir"><td><input type="checkbox" data-s="${o.id}"></td><td class="kalin">${esc(o.poz)}</td><td>${esc(o.ad || '')}</td><td>${esc(o.profil || '')}</td><td class="sayi">${o.adet}</td><td class="sayi">${o.paketli + o.acikta}</td><td>${o.toplu ? '<span class="rozet turuncu">Toplu · 1 etiket</span>' : ''}</td></tr>`).join('')}
     </tbody></table></div>`;
+  // Etiket kâğıdı baskı anında seçilir: eski turuncu stok bitene kadar iki tasarım birlikte kullanılır.
+  // Kayıtlı (kalibre edilmiş) ayar hangi tasarımsa o aynen kullanılır; diğeri hazır yerleşimle, metinler ve kaydırma kayıtlıdan alınarak basılır.
+  const kayitli = (S.ayar.etiket && Object.keys(S.ayar.etiket).length) ? S.ayar.etiket : Cikti.EXCEL_KALIP, kayitliYeni = kayitli.tur === 'yeni';
+  const ortak = {}; for (const k of ['imal_metin', 'kontrol_metin', 'proje_bicim', 'sira_goster', 'kaydir_x', 'kaydir_y']) if (kayitli[k] != null) ortak[k] = kayitli[k];
+  const duzen = sec => sec === 'eski' ? (kayitliYeni ? Object.assign({}, Cikti.EXCEL_KALIP, ortak) : kayitli) : (kayitliYeni ? kayitli : Object.assign({}, Cikti.YENI_ETIKET, ortak));
+  const kagit = () => { const sec = $('#mod').value; return { ayar: duzen(sec), mod: sec === 'beyaz' ? 'tam' : 'hazir' }; };
+  try { const k = localStorage.getItem('ucel_pk_etiket_kagit'); if (k && $(`#mod option[value="${k}"]`)) $('#mod').value = k; } catch (e) {}
+  $('#mod').addEventListener('change', () => { try { localStorage.setItem('ucel_pk_etiket_kagit', $('#mod').value); } catch (e) {} });
   const etiketleriTopla = async () => {
     const kapsam = $('#kapsam').value, secili = new Set($$('[data-s]:checked').map(c => c.dataset.s));
     const pozlar = v.pozlar.filter(o => kapsam !== 'secili' || secili.has(o.id));
@@ -1308,12 +1316,14 @@ async function etiketSayfa(projeId) {
     const e = await etiketleriTopla();
     if (!e.length) return toast('Basılacak etiket yok.', 'hata');
     if (e.length > 900 && !await onayla('Çok sayıda etiket', `${e.length} etiket basılacak. Devam edilsin mi?`)) return;
-    const r = await Cikti.pozEtiketleri(e, S.ayar.etiket, { baslangic: +$('#bas').value, mod: $('#mod').value });
+    const kg = kagit();
+    const r = await Cikti.pozEtiketleri(e, kg.ayar, { baslangic: +$('#bas').value, mod: kg.mod });
     toast(`${r.etiket} etiket · ${r.sayfa} sayfa yazdırmaya gönderildi`, 'ok');
   });
   $('#dene').onclick = () => is(async () => {
     const ornek = v.pozlar.slice(0, 3).map((o, i) => ({ projeNo: p.no, projeAd: p.ad, projeMusteri: p.musteri, poz: o.poz, sira: o.toplu ? null : 1, toplam: o.adet }));
-    await Cikti.pozEtiketleri(ornek, S.ayar.etiket, { baslangic: 1, mod: $('#mod').value, deneme: true });
+    const kg = kagit();
+    await Cikti.pozEtiketleri(ornek, kg.ayar, { baslangic: 1, mod: kg.mod, deneme: true });
   });
 }
 
