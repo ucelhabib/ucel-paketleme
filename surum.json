@@ -1,1 +1,1 @@
-{ "surum": "1.5.10", "not": "Yönetici kullanıcıların ekranını önizleyebilir (değişiklik yapılmaz); ana sayfada proje satırında yalnız Aç; Poz Etiketi yazıları kutu kenarlarından daha içeride (yazıcı kaymasına dayanıklı)." }
+{ "surum": "1.5.11", "not": "Kullanıcılar listesinde gereksiz iç adres satırı kaldırıldı." }

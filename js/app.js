@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.10';
+const SURUM = '1.5.11';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1545,7 +1545,7 @@ async function yonetimSayfa(sekme) {
     m.innerHTML = `<div class="satir ara"><h2 style="margin:0">Kullanıcılar</h2><button class="btn turuncu" id="ekle">+ Kullanıcı ekle</button></div>
       <p class="soluk kucuk">Bu programın kullanıcıları İşleyiş'ten ayrıdır. Şifreyi siz belirlersiniz; kişi ilk girişte kendi şifresini koyar.</p>
       <div class="tablo-kap"><table class="tablo"><thead><tr><th>Ad</th><th>Kullanıcı adı</th><th>Rol</th><th>Durum</th><th>Son giriş</th><th></th></tr></thead><tbody>
-      ${l.map(u => `<tr><td class="kalin">${esc(u.ad)}</td><td>${esc(u.eposta.replace(/@ucel\.com$/, ''))}<br><span class="soluk kucuk">${esc(u.eposta)}</span></td><td>${ROL_AD[u.rol]}</td>
+      ${l.map(u => `<tr><td class="kalin">${esc(u.ad)}</td><td>${esc(u.eposta.replace(/@ucel\.com$/, ''))}</td><td>${ROL_AD[u.rol]}</td>
         <td>${u.aktif ? '<span class="rozet yesil">Aktif</span>' : '<span class="rozet">Pasif</span>'}${u.sifre_degismeli ? ' <span class="rozet sari">ilk şifre</span>' : ''}</td><td class="kucuk">${tarihSaat(u.son_giris)}</td>
         <td style="text-align:right;white-space:nowrap">${u.rol !== 'yonetici' && u.aktif ? `<button class="btn kucuk" data-o="${u.user_id}" title="Programı bu kişinin gördüğü gibi açar; değişiklik yapılmaz">👁 Ekranını gör</button> ` : ''}<button class="btn kucuk ikincil" data-d="${u.user_id}">Düzenle</button> <button class="btn kucuk ikincil" data-s="${u.user_id}">Şifre ver</button></td></tr>`).join('')}</tbody></table></div>
       <div class="uyari mavi" style="margin-top:14px"><b>Roller:</b> Yönetici her şeyi yapar. Sevkiyat paketler, etiket basar, araç yükler. Muhasebe araçları görür, kantar ve irsaliye ekler, çeki listesini indirir.</div>`;
