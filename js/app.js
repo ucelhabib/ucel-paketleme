@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.12';
+const SURUM = '1.5.13';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -853,7 +853,7 @@ async function paketlemeSayfa(projeId, paketId) {
     const son = v.paketler.filter(x => x.durum === 'kapali').sort((a, b) => b.no - a.no).slice(0, 5);
     m.innerHTML = `<div class="satir ara"><div><div class="dev">${esc(p.no)}</div><div class="soluk">${esc(p.ad || '')}</div></div>
         <button class="btn ikincil" onclick="location.hash='${S.ben.rol === 'sevkiyat' ? '#' : '#proje/' + projeId}'">◀ ${S.ben.rol === 'sevkiyat' ? 'Ana sayfa' : 'Proje'}</button></div>
-      ${p.durum !== 'aktif' ? '<div class="uyari kirmizi">Proje kapalı.</div>' : `<button class="dev-dug pk tam" id="yeni" style="width:100%;margin:16px 0">📦 YENİ PAKET AÇ</button>`}
+      ${p.durum !== 'aktif' ? '<div class="uyari kirmizi">Proje kapalı.</div>' : `<button class="dev-dug pk tam" id="yeni" style="width:100%;margin:16px 0">📦 YENİ PAKET BAŞLAT</button>`}
       ${acik.length ? `<h2>Yarım kalan paketler</h2>${acik.map(x => `<div class="pkart" data-a="${x.id}"><div class="no" style="font-size:16px">Açık</div><div class="grow"><b>${x.adet} parça · ${kg(x.kg)}</b><div class="soluk kucuk">${esc(x.olusturan || '')} · ${tarihSaat(x.created_at)}</div></div><span class="btn">Devam et ▶</span></div>`).join('')}` : ''}
       ${son.length ? `<div class="satir ara"><h2>Son kapanan paketler</h2><a href="#proje/${projeId}/paketler">Tüm paketler →</a></div>${son.map(x => `<div class="pkart" data-k="${x.id}"><div class="no">${pNo(x.no)}</div><div class="grow"><b>${x.adet} parça · ${kg(x.kg)}</b><div class="soluk kucuk">${tarihSaat(x.kapanis)}</div></div><span class="btn kucuk ikincil">Paket Kartı</span></div>`).join('')}` : ''}`;
     const y = $('#yeni'); if (y) y.onclick = () => { if (y.disabled) return; y.disabled = true; is(async () => { const pid = await rpc('ps_paket_ac', { p_proje: projeId }); location.hash = '#paketle/' + projeId + '/' + pid; }).catch(() => {}).finally(() => { y.disabled = false; }); };
@@ -1043,7 +1043,7 @@ async function paketSayfa(id) {
   const sevk = r === 'sevkiyat';
   m.innerHTML = `<div class="satir ara"><button class="btn ikincil" onclick="location.hash='${sevk ? '#paketle/' + pr.id : '#proje/' + pr.id + '/paketler'}'">${sevk ? '◀ Paketleme' : '← Paketler'}</button>
       ${pk.no ? `<button class="btn turuncu" id="kart">🖨️ Paket Kartını yazdır</button>` : ''}</div>
-    ${sevk && pr.durum === 'aktif' ? `<button class="dev-dug pk tam" id="yeniPaket" style="width:100%;margin:12px 0 0">📦 YENİ PAKET AÇ</button>` : ''}
+    ${sevk && pr.durum === 'aktif' ? `<button class="dev-dug pk tam" id="yeniPaket" style="width:100%;margin:12px 0 0">📦 YENİ PAKET BAŞLAT</button>` : ''}
     <div class="kart" style="margin-top:12px"><div class="satir ara"><div><div class="dev">${pNo(pk.no)}</div><div class="kalin">${esc(pr.no)} ${esc(pr.ad || '')}</div></div>
       <div>${pk.no ? Cikti.qrSvg(Cikti.paketKod(pr.no, pk.no)).replace('<svg ', '<svg style="width:96px;height:96px" ') : ''}</div></div>
       <div class="sayilar"><div><small>Parça</small><b>${adet}</b></div><div><small>Poz çeşidi</small><b>${grup.length}</b></div><div><small>Net ağırlık</small><b>${kg(top)}</b></div>
