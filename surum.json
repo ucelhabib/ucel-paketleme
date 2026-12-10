@@ -1,1 +1,1 @@
-{ "surum": "1.5.11", "not": "Kullanıcılar listesinde gereksiz iç adres satırı kaldırıldı." }
+{ "surum": "1.5.12", "not": "Projeye göre TIR / konteyner seçimi (konteyner no, tipi, mühür); paket bitince Yeni paket aç; yüklemede yazılan poz numarası paket sanılmaz; tablette büyük liste; çift dokunuşta iki paket açılmaz." }

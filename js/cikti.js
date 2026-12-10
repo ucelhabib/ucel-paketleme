@@ -315,7 +315,7 @@ const Cikti = (() => {
       ['MÜŞTERİ', d.pr.musteri || '', 'ARAÇ', `${d.a.no}. ARAÇ`],
       ['PLAKA', d.a.plaka || '', 'DORSE PLAKA', d.a.dorse_plaka || ''],
       ['ŞOFÖR', d.a.sofor_ad || '', 'ŞOFÖR TEL', d.a.sofor_tel || ''],
-      ['KONTEYNER NO', d.a.konteyner_no || '', 'MÜHÜR NO', d.a.muhur_no || ''],
+      ['KONTEYNER NO', [d.a.konteyner_no, d.a.konteyner_tipi].filter(Boolean).join(' · '), 'MÜHÜR NO', d.a.muhur_no || ''],
       ['İRSALİYE NO', d.a.irsaliye_no || '', 'KAP ADEDİ', d.paketler.length]
     ];
     let r = 5;
@@ -421,7 +421,7 @@ const Cikti = (() => {
           [...bh('MÜŞTERİ', d.pr.musteri), ...bh('ARAÇ', `${d.a.no}. ARAÇ`)],
           [...bh('PLAKA', d.a.plaka), ...bh('DORSE PLAKA', d.a.dorse_plaka)],
           [...bh('ŞOFÖR', d.a.sofor_ad), ...bh('ŞOFÖR TEL', d.a.sofor_tel)],
-          [...bh('KONTEYNER NO', d.a.konteyner_no), ...bh('MÜHÜR NO', d.a.muhur_no)],
+          [...bh('KONTEYNER NO', [d.a.konteyner_no, d.a.konteyner_tipi].filter(Boolean).join(' · ')), ...bh('MÜHÜR NO', d.a.muhur_no)],
           [...bh('İRSALİYE NO', d.a.irsaliye_no), ...bh('KAP ADEDİ', String(d.paketler.length))]] },
           layout: { hLineColor: '#cfd6de', vLineColor: '#cfd6de' } },
         { table: { headerRows: 1, widths: [82, 58, 32, '*', 78, 48, 56], body: govde }, layout: { hLineColor: '#d5dbe2', vLineColor: '#d5dbe2', paddingTop: () => 3, paddingBottom: () => 3 } },
