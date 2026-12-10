@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.5';
+const SURUM = '1.5.6';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -546,6 +546,7 @@ async function projeSayfa(id, sekme) {
       ${yuklenen.length ? `<div class="uyari sari"><b>${yuklenen.length} araç yükleniyor:</b> ${yuklenen.map(a => `<a href="#yukle/${id}/${a.id}">${a.no}. araç ${esc(a.plaka || '')}</a>`).join(', ')}</div>` : ''}
       ${r === 'yonetici' && aktif && v.pozlar.length && v.pozlar.every(o => o.sevk >= o.adet) ? `<div class="uyari yesil"><b>Bütün parçalar sevk edildi.</b> Proje kapatılabilir: <a href="#proje/${id}/ayar">Proje ayarı → Projeyi kapat</a></div>` : ''}
       ${r === 'yonetici' && v.araclar.some(a => { const f = kantarFark(a); return f != null && Math.abs(f) > (Number(S.ayar.kantar_tolerans) || 3); }) ? `<div class="uyari kirmizi"><b>Kantar farkı sınırı aşan araç:</b> ${v.araclar.filter(a => { const f = kantarFark(a); return f != null && Math.abs(f) > (Number(S.ayar.kantar_tolerans) || 3); }).map(a => `<a href="#arac/${a.id}">${a.no}. araç ${esc(a.plaka || '')} (%${sayi(kantarFark(a), 1)})</a>`).join(', ')}</div>` : ''}
+      ${r === 'yonetici' && v.pozlar.some(o => !(Number(o.birim_kg) > 0)) ? `<div class="uyari kirmizi"><b>${v.pozlar.filter(o => !(Number(o.birim_kg) > 0)).length} pozun ağırlığı yok</b> (${esc(v.pozlar.filter(o => !(Number(o.birim_kg) > 0)).slice(0, 6).map(o => o.poz).join(', '))}${v.pozlar.filter(o => !(Number(o.birim_kg) > 0)).length > 6 ? '…' : ''}); paket ve araç ağırlıkları eksik çıkar. Ağırlıklı listeyi yükleyin: <a href="#liste/${id}">Revize assembly listesi yükle</a></div>` : ''}
       ${r === 'yonetici' && v.araclar.some(belgeEksik) ? `<div class="uyari sari"><b>Kantar veya irsaliyesi eksik araç:</b> ${v.araclar.filter(belgeEksik).map(a => `<a href="#arac/${a.id}">${a.no}. araç ${esc(a.plaka || '')}</a>`).join(', ')}</div>` : ''}
       <div class="kart"><h3 style="margin-top:0">Son hareketler</h3><div class="iki-kolon" style="gap:10px">
         <div><div class="kalin kucuk soluk" style="margin-bottom:4px">Son paketler</div>${v.paketler.filter(x => x.durum === 'kapali').sort((a, b) => b.no - a.no).slice(0, 5).map(x => `<div class="satir ara kucuk" style="padding:5px 0;border-bottom:1px solid #eef1f4;cursor:pointer" onclick="location.hash='#paket/${x.id}'"><b>${pNo(x.no)}</b><span>${x.adet} parça · ${kg(x.kg)}</span><span class="soluk">${tarihSaat(x.kapanis)}</span></div>`).join('') || '<p class="soluk kucuk">Henüz paket yok.</p>'}</div>
@@ -1344,7 +1345,9 @@ async function listeSayfa(projeId) {
     try { r = await listeDosyaOku(f); } catch (er) { $('#uyar').innerHTML = `<div class="uyari kirmizi">Dosya okunamadı: ${esc(er.message)}</div>`; return; }
     if (!r.satirlar.length) { $('#uyar').innerHTML = `<div class="uyari kirmizi">Listede poz bulunamadı. ${esc(r.uyarilar.join(' '))}</div>`; $('#onizle').innerHTML = ''; return; }
     const tekrar = r.satirlar.map(s => s.poz).filter((x, i, a) => a.indexOf(x) !== i);
-    $('#uyar').innerHTML = (r.uyarilar.length ? `<div class="uyari sari">${r.uyarilar.map(esc).join('<br>')}</div>` : '') + (tekrar.length ? `<div class="uyari kirmizi">Aynı poz birden fazla satırda: ${esc([...new Set(tekrar)].join(', '))}</div>` : '');
+    const kgsiz = r.satirlar.filter(s => !(s.birim_kg > 0));
+    const kgUyari = kgsiz.length ? `<div class="uyari kirmizi"><b>${kgsiz.length === r.satirlar.length ? 'Listede hiç ağırlık yok' : kgsiz.length + ' pozda ağırlık yok'}.</b> Bu pozlar 0 kg sayılır: paket ağırlığı, çeki listesi, irsaliye ve kantar karşılaştırması yanlış çıkar. Tekla'dan <b>ağırlık sütunu olan</b> assembly listesini alıp onu yükleyin.</div>` : '';
+    $('#uyar').innerHTML = kgUyari + (r.uyarilar.filter(u => !/ağırlık yok/.test(u)).length ? `<div class="uyari sari">${r.uyarilar.filter(u => !/ağırlık yok/.test(u)).map(esc).join('<br>')}</div>` : '') + (tekrar.length ? `<div class="uyari kirmizi">Aynı poz birden fazla satırda: ${esc([...new Set(tekrar)].join(', '))}</div>` : '');
     const eski = new Map((mevcut ? mevcut.pozlar : []).map(o => [o.poz, o]));
     const fark = mevcut ? (() => {
       const yeni = new Set(r.satirlar.map(s => s.poz));
@@ -1370,6 +1373,7 @@ async function listeSayfa(projeId) {
     $('#kaydet').onclick = async () => {
       const no = $('#pno').value.trim();
       if (!no) return toast('Proje no yazın.', 'hata');
+      if (kgsiz.length && !await onayla('Ağırlıksız liste', `${kgsiz.length} pozun ağırlığı yok (${esc(kgsiz.slice(0, 6).map(s => s.poz).join(', '))}${kgsiz.length > 6 ? '…' : ''}). Bu pozlar 0 kg sayılacak; çeki listesi ve kantar karşılaştırması yanlış çıkar. Yine de kaydedilsin mi?`, 'Yine de kaydet', 'kirmizi')) return;
       const pozlar = r.satirlar.map((s, i) => { const c = $(`[data-i="${i}"]`); return Object.assign({}, s, { toplu: c ? c.checked : undefined }); });
       $('#kaydet').disabled = true;
       try {

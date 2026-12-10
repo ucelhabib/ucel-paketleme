@@ -6,14 +6,14 @@
 const _trLower = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/[ı]/g, 'i').replace(/[ş]/g, 's').replace(/[ğ]/g, 'g').replace(/[ü]/g, 'u').replace(/[ö]/g, 'o').replace(/[ç]/g, 'c').trim();
 
 const F_COMMON = {
-  totW: [/^(total|tot\.?|toplam|top\.?)\s*(net\s*)?(weight|agirlik|kg|mass)/, /(weight|agirlik).*(total|toplam)/],
+  totW: [/^(total|tot\.?|toplam|top\.?|tum)\s*(net\s*)?(weight|agirlik|agir|kg|mass)/, /(weight|agirlik|agir).*(total|toplam|\btum)/],
   qty: [/^(no\.?|nr\.?|qty|quantity|adet|miktar|number|count|pcs|sayi|ad\.?)$/, /^(qty|adet|miktar|quantity)\b/],
   name: [/^(name|ad|adi|isim|aciklama|description|assembly name|montaj adi|part name|parca adi)$/, /\b(name|isim|adi)\b/],
   profile: [/^(profile|profil|main\s*part\s*profile|ana\s*parca\s*profil)/, /profil/],
   length: [/^(length|boy|uzunluk|l)\b/, /^(len\.?)\b/],
   width: [/^(width|en|genislik|w)\b/],
   height: [/^(height|yukseklik|h)\b/],
-  weight: [/^(net\s*)?(weight|agirlik|mass|kutle)\b/, /^(unit\s*weight|birim\s*agirlik)/, /^kg$/],
+  weight: [/^(net\s*)?(weight|agirlik|agir|mass|kutle)\b/, /^(unit\s*weight|birim\s*(agirlik|agir))\b/, /^kg$/],
   vol: [/^(volume|hacim)\b/],
   area: [/^(area|alan|boya\s*alani|paint\s*area)\b/],
   phase: [/^(phase|faz)\b/],
