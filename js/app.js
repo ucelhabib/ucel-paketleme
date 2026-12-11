@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.5.13';
+const SURUM = '1.5.14';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -401,7 +401,7 @@ function yonlendir() {
     switch (h[0]) {
       case '': return anaSayfa();
       // Muhasebe yalnız sevkiyat (araç) ekranlarını görür; Poz Etiketi basımı yalnız yöneticide
-      case 'proje': return r === 'muhasebe' ? araclarSayfa() : projeSayfa(h[1], h[2] || 'ozet');
+      case 'proje': return r === 'muhasebe' ? (h[1] ? muhasebeProje(h[1]) : anaSayfa()) : projeSayfa(h[1], h[2] || 'ozet');
       case 'paketle': return r === 'muhasebe' ? araclarSayfa() : paketlemeSayfa(h[1], h[2]);
       case 'yukle': return r === 'muhasebe' ? araclarSayfa() : yuklemeSayfa(h[1], h[2]);
       case 'paket': return r === 'muhasebe' ? araclarSayfa() : paketSayfa(h[1]);
@@ -482,6 +482,16 @@ async function anaSayfa() {
   // --- proje satırları ---
   const satirlar = liste => liste.map(p => {
     const t = Number(p.toplam_kg) || 0, yuz = x => t ? '%' + sayi(x / t * 100, 0) : '—';
+    if (muh) {
+      const pa = araclar.filter(a => a.proje_id === p.id && a.durum === 'kapali');
+      const eks = pa.filter(belgeEksik).length, fark = pa.filter(a => { const f = kantarFark(a); return f != null && Math.abs(f) > tol; }).length;
+      const yk = araclar.filter(a => a.proje_id === p.id && a.durum === 'yukleniyor').length;
+      return `<div class="psatir" data-p="${p.id}">
+      <div class="pbas"><div class="pno">${esc(p.no)}</div><div class="pad"><b>${esc(p.ad || '')}</b><span>${esc(p.musteri || '')}</span></div></div>
+      <div class="pdurum"><div>${pa.length ? `<b>${pa.length}</b> sevkiyat · ${ton(pa.reduce((x, a) => x + (Number(a.kg) || 0), 0))}` : '<span class="soluk">Henüz sevkiyat yok</span>'}${yk ? ` · <span class="rozet turuncu">${yk} yükleniyor</span>` : ''}</div>
+        <div style="margin-top:4px">${eks ? `<span class="rozet turuncu">${eks} sevkiyatta belge eksik</span> ` : pa.length ? '<span class="rozet yesil">Belgeler tamam</span> ' : ''}${fark ? `<span class="rozet kirmizi">${fark} kantar farkı</span>` : ''}</div></div>
+      <div class="pdug"><button class="btn ${eks ? 'turuncu' : 'ikincil'} kucukb" data-g="#proje/${p.id}">${eks ? 'Tamamla' : 'Aç'}</button></div></div>`;
+    }
     return `<div class="psatir" data-p="${p.id}">
       <div class="pbas"><div class="pno">${esc(p.no)}</div><div class="pad"><b>${esc(p.ad || '')}</b><span>${esc(p.musteri || '')}</span></div></div>
       <div class="pdurum">${ilerlemeCubugu(p)}<div class="kucuk soluk">Paket ${yuz(p.paket_kg)} · Sevk ${yuz(p.sevk_kg)} · Kalan ${ton(Math.max(0, t - p.paket_kg))} · ${p.paket_sayisi} paket, ${p.arac_sayisi} araç</div></div>
@@ -541,12 +551,12 @@ async function anaSayfa() {
     return;
   }
   m.innerHTML = `<div class="selam"><h1>${selamMetin}</h1></div>
-    ${muh ? isHtml + muhGosterge + muhListe : cihazUyari + (projeler.length ? projeKart : baslangic)}`;
+    ${muh ? (projeler.length ? projeKart : '<div class="kart"><p class="soluk">Henüz proje yok.</p></div>') : cihazUyari + (projeler.length ? projeKart : baslangic)}`;
   const ps = $('#projeSecim');
   if (ps) {
     const ciz = () => {
       const l = ps.value === 'kapali' ? kapali : ps.value === 'hepsi' ? projeler : aktif;
-      $('#projeListe').innerHTML = l.length ? satirlar(l) + lejant : `<p class="soluk">${ps.value === 'kapali' ? 'Kapanmış proje yok.' : 'Devam eden proje yok.'}</p>`;
+      $('#projeListe').innerHTML = l.length ? satirlar(l) + (muh ? '' : lejant) : `<p class="soluk">${ps.value === 'kapali' ? 'Kapanmış proje yok.' : 'Devam eden proje yok.'}</p>`;
       $$('#projeListe [data-g]').forEach(e => e.onclick = ev => { ev.stopPropagation(); location.hash = e.dataset.g; });
       $$('#projeListe [data-p]').forEach(k => k.onclick = () => location.hash = '#proje/' + k.dataset.p);
     };
@@ -707,6 +717,29 @@ function aracTablosu(araclar, projeGoster) {
         <td class="kucuk">${b.foto ? '📷 ' + b.foto : ''} ${S.ben.rol === 'sevkiyat' ? '' : `${b.kantar ? '⚖️' : '<span class="soluk">kantar yok</span>'} ${b.irsaliye ? '📄' : '<span class="soluk">irsaliye yok</span>'}`}</td>
         <td class="kucuk">${tarihSaat(a.durum === 'kapali' ? a.kapanis : a.created_at)}</td></tr>`;
     }).join('')}</tbody></table></div>`;
+}
+
+// Muhasebe: projenin sevkiyatları; belgesi eksik olanlar üstte (11 Aralık: "önce projeleri görsün sonra içinden devam etsin")
+async function muhasebeProje(id) {
+  let m = cerceve('Sevkiyatlar', '');
+  const [projeler, araclar] = await sayfaVeri(() => Promise.all([rpc('ps_projeler_liste'), rpc('ps_araclar_liste')]));
+  const p = projeler.find(x => x.id === id);
+  if (!p) { m.innerHTML = '<div class="uyari kirmizi">Proje bulunamadı.</div><button class="btn ikincil" onclick="location.hash=\'#\'">◀ Projeler</button>'; return; }
+  m = cerceve(`${p.no} · Sevkiyatlar`, p.ad || '');
+  const tol = Number(S.ayar.kantar_tolerans) || 3;
+  const l = araclar.filter(a => a.proje_id === id);
+  const kapali = l.filter(a => a.durum === 'kapali'), eksik = kapali.filter(belgeEksik), yuk = l.filter(a => a.durum === 'yukleniyor');
+  const kimlik = a => (a.tasima === 'konteyner' && a.konteyner_no ? esc(a.konteyner_no) + ' · ' : '') + esc(a.plaka || '');
+  const eksKart = a => { const b = a.belge || {}, eks = [a.kantar_kg == null ? 'kantar kg' : '', !b.kantar ? 'kantar fişi' : '', !b.irsaliye ? 'irsaliye' : ''].filter(Boolean).join(', ');
+    return `<a class="is sari" href="#arac/${a.id}"><span><b>${a.no}. ${aracAd(a)}</b> · ${kimlik(a)} · ${kg(a.kg)} · ${tarihSaat(a.kapanis)}<br>Eksik: ${eks}</span><b>Tamamla →</b></a>`; };
+  const satir = a => { const f = kantarFark(a); return `<tr class="tik" data-g="#arac/${a.id}"><td class="kalin">${a.no}. ${aracAd(a)}</td><td>${kimlik(a) || '—'}</td><td class="sayi">${a.paket_sayisi} paket</td><td class="sayi">${kg(a.kg)}</td>
+      <td>${a.durum !== 'kapali' ? '<span class="rozet turuncu">Yükleniyor</span>' : belgeEksik(a) ? '<span class="rozet turuncu">Belge eksik</span>' : f != null && Math.abs(f) > tol ? `<span class="rozet kirmizi">Kantar %${sayi(f, 1)}</span>` : '<span class="rozet yesil">Tamam</span>'}</td>
+      <td class="kucuk soluk">${tarihSaat(a.durum === 'kapali' ? a.kapanis : a.created_at)}</td></tr>`; };
+  m.innerHTML = `<div class="satir ara"><div><h1 style="margin:0">${esc(p.no)}</h1><div class="soluk">${esc(p.ad || '')}${p.musteri ? ' · ' + esc(p.musteri) : ''}</div></div><button class="btn ikincil" onclick="location.hash='#'">◀ Projeler</button></div>
+    ${eksik.length ? `<h2>Belgesi eksik sevkiyatlar</h2><div class="isler">${eksik.map(eksKart).join('')}</div>` : kapali.length ? '<div class="isler"><div class="is yesil bos"><span>Bu projenin bütün sevkiyatlarında kantar ve irsaliye tamam.</span></div></div>' : ''}
+    <div class="kart"><div class="bolum-bas"><h2>Sevkiyatlar</h2></div>${l.length ? `<div class="tablo-sade-kap"><table class="tablo sade"><tbody>${l.map(satir).join('')}</tbody></table></div>`
+      : '<p class="soluk">Bu projede henüz sevkiyat yok. Araç yüklenip kapanınca burada görünür.</p>'}${yuk.length ? `<p class="soluk kucuk">${yuk.length} araç şu an yükleniyor; kapanınca belgeleri girilebilir.</p>` : ''}</div>`;
+  $$('[data-g]', m).forEach(e => e.onclick = () => location.hash = e.dataset.g);
 }
 
 async function araclarSayfa(ilkSuz) {
