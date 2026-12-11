@@ -45,10 +45,16 @@ const Cikti = (() => {
   }
 
   // ---------- yazdırma ----------
-  function yazdir(html, baslik) {
+  // Yazdırma penceresini kullanıcı tıklamasında hemen aç (veri gelene kadar geçen sürede tarayıcı engellemesin)
+  function pencereAc(metin) {
+    let w = null; try { w = window.open('', '_blank'); } catch (e) { w = null; }
+    if (w && w.document) { w.document.open(); w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${esc(metin || 'Hazırlanıyor')}</title></head><body style="font-family:Arial,sans-serif;padding:40px;font-size:18px;color:#0a4d8c">${esc(metin || 'Hazırlanıyor…')}</body></html>`); w.document.close(); }
+    return w;
+  }
+  function yazdir(html, baslik, hazir) {
     const tam = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${esc(baslik || 'Yazdır')}</title></head><body>${html}
       <script>window.addEventListener('load',function(){var imgs=[].slice.call(document.images);Promise.all(imgs.map(function(i){return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})).then(function(){setTimeout(function(){window.focus();window.print()},150)})});<\/script></body></html>`;
-    const w = window.open('', '_blank');
+    const w = (hazir && !hazir.closed) ? hazir : window.open('', '_blank');
     if (w && w.document) { w.document.open(); w.document.write(tam); w.document.close(); return; }
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -165,7 +171,7 @@ const Cikti = (() => {
 
   // ---------- Paket Kartı ----------
   // v: ps_paket_veri sonucu; firma: ayar
-  async function paketKarti(v, firma) {
+  async function paketKarti(v, firma, sec) {
     const L = await logo();
     const pr = v.proje, pk = v.paket;
     const grup = gruplaIcerik(v.icerik);
@@ -194,6 +200,7 @@ const Cikti = (() => {
       <table><thead><tr><th>#</th><th>Poz</th><th>Mal cinsi</th><th>Profil</th><th class="s">Adet</th><th class="s">Birim kg</th><th class="s">Net kg</th></tr></thead>
         <tbody>${satirlar}</tbody><tfoot><tr><td colspan="4">TOPLAM</td><td class="s">${adet}</td><td></td><td class="s">${sayi(kg, 1)}</td></tr></tfoot></table>
       <div class="alt"><span>${esc(firma.unvan || '')}</span><span>Basım: ${tarihSaat(new Date().toISOString())}</span></div>`;
+    if (sec && sec.html) return html;
     yazdir(html, `Paket Kartı ${kapNo(pr.no, pk.no)}`);
   }
   // ---------- Matbaa baskılı A4 Paket Kartı (yapışkanlı) ----------
@@ -267,7 +274,21 @@ const Cikti = (() => {
     const css = `<style>@page{size:A4 portrait;margin:0}html,body{margin:0}body{font-family:Calibri,Carlito,Arial,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       .sayfa{position:relative;width:210mm;height:296.5mm;overflow:hidden;page-break-after:always;break-after:page}.sayfa:last-child{page-break-after:auto;break-after:auto}
       @media screen{body{background:#888}.sayfa{background:#fff;margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.3)}}</style>`;
+    if (sec && sec.html) return { css, sigdir, sayfalar };
     yazdir(css + sigdir + sayfalar, `Paket Kartı ${kapNo(pr.no, pk.no)}`);
+  }
+  // Birden çok Paket Kartını tek yazdırma penceresinde basar (1.6.0). matbaaAyar verilirse matbaa kartı, yoksa düz A4 kart.
+  async function paketKartlari(vs, firma, matbaaAyar, hazir) {
+    if (!vs.length) return;
+    const ad = vs.length === 1 ? `Paket Kartı ${kapNo(vs[0].proje.no, vs[0].paket.no)}` : `Paket Kartları ${vs[0].proje.no} (${vs.length})`;
+    if (matbaaAyar) {
+      let css = '', sigdir = '', sayfalar = '';
+      for (const v of vs) { const r = await paketKartiMatbaa(v, firma, matbaaAyar, { html: true }); css = r.css; sigdir = r.sigdir; sayfalar += r.sayfalar; }
+      return yazdir(css + sigdir + sayfalar, ad, hazir);
+    }
+    const parcalar = [];
+    for (const v of vs) parcalar.push(await paketKarti(v, firma, { html: true }));
+    yazdir(parcalar.map((h, i) => `<div style="${i < parcalar.length - 1 ? 'page-break-after:always;break-after:page' : ''}">${h}</div>`).join(''), ad, hazir);
   }
   function gruplaIcerik(icerik) {
     const m = new Map();
@@ -457,5 +478,5 @@ const Cikti = (() => {
     return zip.generateAsync({ type: 'blob', compression: 'STORE' });
   }
 
-  return { EXCEL_KALIP, YENI_ETIKET, TASARIM, yeniZemin, PK, pkZemin, paketKartiMatbaa, logo, qrSvg, qrDataUrl, pozKod, paketKod, kapNo, pozEtiketleri, paketKarti, cekiExcel, cekiPdf, cekiVerisi, sevkiyatZip, dosyaAdi, gruplaIcerik };
+  return { EXCEL_KALIP, YENI_ETIKET, TASARIM, yeniZemin, PK, pkZemin, paketKartiMatbaa, paketKartlari, pencereAc, logo, qrSvg, qrDataUrl, pozKod, paketKod, kapNo, pozEtiketleri, paketKarti, cekiExcel, cekiPdf, cekiVerisi, sevkiyatZip, dosyaAdi, gruplaIcerik };
 })();

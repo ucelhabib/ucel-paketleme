@@ -33,6 +33,7 @@ const Api = (() => {
     if (/new password should be different/i.test(m)) return 'Yeni şifre eskisiyle aynı olamaz.';
     if (/Password should be at least/i.test(m)) return 'Şifre en az 8 karakter olmalı.';
     if (/rate limit/i.test(m)) return 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin.';
+    if (/invalid input syntax for type (numeric|integer)/i.test(m)) return 'Sayı alanına geçersiz değer yazıldı. Yalnız rakam girin.';
     if (st === 413) return 'Dosya çok büyük.';
     return m;
   }
