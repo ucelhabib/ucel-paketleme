@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.6.1';
+const SURUM = '1.6.2';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1676,7 +1676,7 @@ async function listeSayfa(projeId) {
   const m = cerceve(mevcut ? 'Revize liste · ' + mevcut.proje.no : 'Yeni proje', 'Tekla assembly listesi', null);
   m.innerHTML = `<div class="satir ara"><button class="btn ikincil" onclick="location.hash='${mevcut ? '#proje/' + projeId + '/ayar' : '#'}'">← Geri</button></div>
     <div class="kart" style="margin-top:12px"><h3 style="margin-top:0">1. Assembly listesini seçin</h3>
-      <p class="soluk kucuk">Tekla'dan alınan assembly listesi: Excel (.xlsx/.xls), CSV ya da TXT. Poz, adet ve ağırlık sütunları otomatik bulunur.</p>
+      <p class="soluk kucuk">Tekla'dan alınan assembly listesi: Excel (.xlsx/.xls), Tekla rapor dosyası (.xsr), CSV ya da TXT. Poz, adet ve ağırlık sütunları otomatik bulunur.</p>
       <label class="btn turuncu">📂 Dosya seç<input type="file" id="dosya" accept=".xlsx,.xls,.xlsm,.csv,.txt,.xsr,.rpt" hidden></label> <span id="dAd" class="soluk"></span><div id="uyar"></div></div>
     <div id="onizle"></div>`;
   $('#dosya').onchange = async e => {

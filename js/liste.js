@@ -20,7 +20,7 @@ const F_COMMON = {
   finish: [/^(status|durum|imalat|finish|fabrication)\b/],
   material: [/^(material|malzeme|grade|kalite)\b/],
 };
-const P_ASM_MARK = [/^(assembly|asm\.?|montaj|cast\s*unit)\s*(pos|position|mark|poz|no\b|numara)/, /^(assembly|montaj)$/];
+const P_ASM_MARK = [/^(assembly|asmbly|assy|asm\.?|montaj|cast\s*unit)\s*(pos|position|mark|poz|no\b|numara)/, /^(assembly|montaj)$/];
 const P_PART_MARK = [/^(part|parca|single\s*part)\s*(pos|position|mark|poz|no\b|numara)/, /^(part|parca)$/];
 const P_GEN_MARK = [/^(pos|position|mark|poz|pozisyon|isaret)\b/];
 const KIND_FIELDS = {
