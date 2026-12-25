@@ -68,6 +68,17 @@ const Api = (() => {
     }
     throw new Error(sonHata.replace('E-posta veya şifre hatalı.', 'Kullanıcı adı veya şifre hatalı.'));
   }
+  // Şifresiz giriş: sunucu yalnız "şifresiz" işaretli kullanıcının onaylı cihazına oturum verir; değilse null döner
+  async function sifresizGiris(cihaz) {
+    if (!cihaz) return null;
+    const r = await istek(SB_URL + '/functions/v1/sifresiz-giris', {
+      method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ cihaz })
+    });
+    if (!r.ok) return null;
+    let j = null; try { j = await r.json(); } catch (e) { return null; }
+    if (!j || !j.access_token || !j.refresh_token) return null;
+    kaydet(oturumAl(j)); return oturum;
+  }
   async function yenile() {
     if (!oturum || !oturum.refresh_token) return false;
     if (yenileniyor) return yenileniyor;
@@ -169,5 +180,5 @@ const Api = (() => {
     if (!r.ok) throw new Error('Dosya silinemedi: ' + await hataMetni(r));
   }
 
-  return { sadeAd, giris, cikis, rpc, sifreDegistir, dosyaYukle, dosyaAl, dosyaSil, saltAyarla: v => { salt = !!v; }, girisVar: () => !!oturum, eposta: () => oturum && oturum.eposta };
+  return { sadeAd, giris, sifresizGiris, cikis, rpc, sifreDegistir, dosyaYukle, dosyaAl, dosyaSil, saltAyarla: v => { salt = !!v; }, girisVar: () => !!oturum, eposta: () => oturum && oturum.eposta };
 })();

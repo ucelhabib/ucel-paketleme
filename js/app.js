@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.6.0';
+const SURUM = '1.6.1';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -294,7 +294,14 @@ async function baslat() {
   Kuyruk.gonder();
 }
 
-function girisEkrani(mesaj) {
+// Şifresiz giriş (25 Aralık): onaylı cihazında "şifresiz" işaretli kullanıcı şifre yazmadan girer. Sayfa başına bir kez kendiliğinden denenir;
+// elle çıkış yapıldıysa denenmez (aynı bilgisayarda başka kullanıcı girebilsin), giriş ekranındaki düğmeyle istenirse denenir.
+let sifresizDenendi = false;
+const kayitliCihaz = () => { try { return localStorage.getItem('ucel_pk_cihaz_id'); } catch (e) { return null; } };
+// Elle çıkış kalıcıdır: sayfa yeniden açılsa da kendiliğinden girilmez; şifreyle ya da "şifresiz gir" düğmesiyle girilince kalkar
+const elleCikis = v => { try { if (v === undefined) return localStorage.getItem('ucel_pk_elle_cikis') === '1'; v ? localStorage.setItem('ucel_pk_elle_cikis', '1') : localStorage.removeItem('ucel_pk_elle_cikis'); } catch (e) { return false; } };
+function girisEkrani(mesaj, elle) {
+  if (elle) { sifresizDenendi = true; elleCikis(true); }
   S.ben = null; S.onizleme = null; Api.saltAyarla(false); S.cevrimdisiBasladi = false;
   try { localStorage.removeItem('ucel_pk_ben'); } catch (e) {}
   Onbellek.sil();
@@ -307,6 +314,7 @@ function girisEkrani(mesaj) {
     <label class="alan"><span>Şifre</span><input type="password" name="sifre" autocomplete="current-password" required></label>
     <div class="hata"></div>
     <button class="btn tam buyuk" type="submit">Giriş</button>
+    ${kayitliCihaz() ? '<button class="btn duz tam" type="button" id="sifresiz" style="margin-top:8px">Bu bilgisayarla şifresiz gir</button>' : ''}
     <p class="soluk kucuk" style="text-align:center;margin-bottom:0">Şifrenizi unuttuysanız yöneticiye başvurun.<br>v${SURUM}</p>
   </form></div>`;
   const f = $('form', kok());
@@ -314,9 +322,19 @@ function girisEkrani(mesaj) {
   f.onsubmit = async e => {
     e.preventDefault();
     const b = $('button', f); b.disabled = true; b.textContent = 'Giriş yapılıyor…';
-    try { await Api.giris(f.eposta.value, f.sifre.value); baslat(); }
+    try { await Api.giris(f.eposta.value, f.sifre.value); elleCikis(false); baslat(); }
     catch (err) { $('.hata', f).innerHTML = `<div class="uyari kirmizi">${esc(err.message)}</div>`; b.disabled = false; b.textContent = 'Giriş'; }
   };
+  const sd = $('#sifresiz', f);
+  const sifresizDene = async elleIstendi => {
+    if (sd) { sd.disabled = true; sd.textContent = 'Giriş yapılıyor…'; }
+    let ok = null; try { ok = await Api.sifresizGiris(kayitliCihaz()); } catch (e) { ok = null; }
+    if (ok) { elleCikis(false); return baslat(); }
+    if (sd) { sd.disabled = false; sd.textContent = 'Bu bilgisayarla şifresiz gir'; }
+    if (elleIstendi) $('.hata', f).innerHTML = '<div class="uyari kirmizi">Bu bilgisayarda şifresiz giriş açık değil. Kullanıcı adı ve şifrenizle girin.</div>';
+  };
+  if (sd) sd.onclick = () => sifresizDene(true);
+  if (!sifresizDenendi && !elleCikis() && kayitliCihaz() && navigator.onLine) { sifresizDenendi = true; sifresizDene(false); }
 }
 
 function cihazEkrani(durum) {
@@ -331,7 +349,7 @@ function cihazEkrani(durum) {
     <p class="kucuk soluk">Cihaz: <b>${esc(cihazAd())}</b><br>Kullanıcı: ${esc(Api.eposta() || '')}</p>
     <div class="satir"><button class="btn" id="yenile" style="flex:1">Yenile</button><button class="btn ikincil" id="cikis">Çıkış</button></div></div></div>`;
   $('#yenile').onclick = baslat;
-  $('#cikis').onclick = async () => { await Api.cikis(); girisEkrani(); };
+  $('#cikis').onclick = async () => { await Api.cikis(); girisEkrani('', true); };
 }
 
 function sifreEkrani(zorunlu) {
@@ -348,7 +366,7 @@ function sifreEkrani(zorunlu) {
       try { await Api.sifreDegistir(s1); return true; } catch (e) { h.innerHTML = `<div class="uyari kirmizi">${esc(e.message)}</div>`; return false; }
     } }
   ], p => sifreDugmeleri(p)).then(async r => {
-    if (r === 'cikis') { await Api.cikis(); return girisEkrani(); }
+    if (r === 'cikis') { await Api.cikis(); return girisEkrani('', true); }
     if (r === 'ok') { toast('Şifre kaydedildi.', 'ok'); if (zorunlu) baslat(); }
   });
 }
@@ -385,7 +403,7 @@ function menu() {
     $('[data-k=sifre]', p).onclick = () => { bitir(null); sifreEkrani(false); };
     $('[data-k=guncel]', p).onclick = () => { bitir(null); elleDenetle(); };
     const sz = $('[data-k=soz]', p); if (sz) sz.onclick = () => { const a = !Ses.sozAcik(); Ses.sozDegistir(a); sz.textContent = a ? '🔊 Sesli uyarı: AÇIK' : '🔇 Sesli uyarı: KAPALI'; if (a) Ses.soyle('Sesli uyarı açık'); };
-    $('[data-k=cikis]', p).onclick = async () => { bitir(null); await Api.cikis(); girisEkrani(); };
+    $('[data-k=cikis]', p).onclick = async () => { bitir(null); await Api.cikis(); girisEkrani('', true); };
   });
 }
 
