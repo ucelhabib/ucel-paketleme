@@ -100,16 +100,19 @@ const Cikti = (() => {
     imal_x: 47.3, imal_y: 31.6, imal_yuk: 8.0, imal_boy: 4.0, imal_sol: 15.0, imal_metin: 'Türkiye / Konya',
     kontrol_x: 67.0, kontrol_y: 40.3, kontrol_yuk: 8.0, kontrol_boy: 4.0, kontrol_sol: 19.9, kontrol_metin: 'Süleyman Solmaz',
     qr_x: 68.0, qr_y: 18.2, qr_mm: 17.4, qr_bosluk: 0.9, sira_goster: true, kaydir_x: 0, kaydir_y: 0 };
-  const METIN_ALAN = ['imal_metin', 'kontrol_metin', 'sira_goster', 'sira_ayri', 'hizala', 'yazi', 'proje_bicim', 'tur'];
+  const METIN_ALAN = ['imal_metin', 'kontrol_metin', 'sira_goster', 'sira_ayri', 'hizala', 'yazi', 'proje_bicim', 'tur', 'duzelt'];
   // "kazakistan" → "Kazakistan" (Türkçe büyük harf)
   const basBuyuk = t => String(t || '').trim().split(/\s+/).map(k => k ? k.charAt(0).toLocaleUpperCase('tr') + k.slice(1) : k).join(' ');
   async function pozEtiketleri(etiketler, ayar, secenek) {
     const a = Object.assign({ hizala: 'sol', yazi: 'Arial, Helvetica, sans-serif', kenar_ust: 0, kenar_sol: 0, sutun: 3, satir: 6, etiket_w: 70, etiket_h: 49.5, ara_x: 0, ara_y: 0,
       poz_x: 27, poz_y: 15, poz_boy: 6, proje_x: 27, proje_y: 23.5, proje_boy: 3.8, imal_x: 27, imal_y: 31, imal_boy: 3, imal_metin: '',
-      kontrol_x: 27, kontrol_y: 39, kontrol_boy: 3, kontrol_metin: '', alan_sol: 0, qr_x: 48, qr_y: 29, qr_mm: 16, qr_bosluk: 1.6, sira_goster: true, kaydir_x: 0, kaydir_y: 0 }, ayar || {});
+      kontrol_x: 27, kontrol_y: 39, kontrol_boy: 3, kontrol_metin: '', alan_sol: 0, qr_x: 48, qr_y: 29, qr_mm: 16, qr_bosluk: 1.6, sira_goster: true, kaydir_x: 0, kaydir_y: 0, olcek_x: 100, olcek_y: 100 }, ayar || {});
     for (const k of Object.keys(a)) if (!METIN_ALAN.includes(k)) { const n = Number(a[k]); a[k] = isFinite(n) ? n : 0; }
     a.sutun = Math.max(1, Math.round(a.sutun)); a.satir = Math.max(1, Math.round(a.satir));
     a.qr_bosluk = Math.max(0, Math.min(a.qr_bosluk, a.qr_mm / 4));
+    // Ölçek düzeltmesi: yazıcının bu kâğıda bastığı ölçek (%). 97,6 ise içerik 100/97,6 büyütülür, sayfanın ortasına göre (25 Aralık, yeni matbaa etiketinde alt satırlar yukarı kaydı)
+    for (const k of ['olcek_x', 'olcek_y']) if (!(a[k] >= 80 && a[k] <= 120)) a[k] = 100;
+    const olcekli = a.olcek_x !== 100 || a.olcek_y !== 100;
     const sag = a.hizala === 'sag';
     a.yazi = String(a.yazi || 'Arial, sans-serif').replace(/[^A-Za-z0-9 ,\-]/g, '') || 'Arial, sans-serif';
     const s = Object.assign({ baslangic: 1, mod: 'hazir', deneme: false }, secenek || {});
@@ -158,7 +161,7 @@ const Cikti = (() => {
         }
         icerik += `<div style="position:absolute;left:${x}mm;top:${y}mm;width:${a.etiket_w}mm;height:${a.etiket_h}mm;overflow:hidden;${kutu}">${ic}</div>`;
       });
-      sayfalar += `<div class="sayfa">${icerik}</div>`;
+      sayfalar += `<div class="sayfa"${olcekli ? ' style="height:297mm"' : ''}>${olcekli ? `<div style="position:absolute;left:0;top:0;width:210mm;height:296.5mm;transform-origin:105mm 148.25mm;transform:scale(${(100 / a.olcek_x).toFixed(5)},${(100 / a.olcek_y).toFixed(5)})">${icerik}</div>` : icerik}</div>`;
     }
     const sigdir = `<script>(function(){function s(){var mm=96/25.4;[].forEach.call(document.querySelectorAll('[data-sig]'),function(d){var g=parseFloat(d.getAttribute('data-sig'))*mm,b=parseFloat(d.style.fontSize),n=0;while(d.scrollWidth>g+1&&n<40){b*=0.95;d.style.fontSize=b+'mm';n++;}});}
       if(document.fonts&&document.fonts.ready)document.fonts.ready.then(s);document.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);})();<\/script>`;

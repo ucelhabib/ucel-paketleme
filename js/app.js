@@ -1,6 +1,6 @@
 /* Üçel Paketleme ve Sevkiyat — arayüz */
 'use strict';
-const SURUM = '1.6.2';
+const SURUM = '1.6.3';
 
 // ================= genel yardımcılar =================
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1621,7 +1621,13 @@ async function etiketSayfa(projeId) {
   // Kayıtlı (kalibre edilmiş) ayar hangi tasarımsa o aynen kullanılır; diğeri hazır yerleşimle, metinler ve kaydırma kayıtlıdan alınarak basılır.
   const kayitli = (S.ayar.etiket && Object.keys(S.ayar.etiket).length) ? S.ayar.etiket : Cikti.EXCEL_KALIP, kayitliYeni = kayitli.tur === 'yeni';
   const ortak = {}; for (const k of ['imal_metin', 'kontrol_metin', 'proje_bicim', 'sira_goster', 'kaydir_x', 'kaydir_y']) if (kayitli[k] != null) ortak[k] = kayitli[k];
-  const duzen = sec => sec === 'eski' ? (kayitliYeni ? Object.assign({}, Cikti.EXCEL_KALIP, ortak) : kayitli) : (kayitliYeni ? kayitli : Object.assign({}, Cikti.YENI_ETIKET, ortak));
+  // Kâğıda özel ölçek/kayma düzeltmesi (etiket.duzelt[eski|yeni|beyaz]): yazıcının o kâğıda bastığı ölçek % ve ek kaydırma mm
+  const duzen = sec => {
+    const b = Object.assign({}, sec === 'eski' ? (kayitliYeni ? Object.assign({}, Cikti.EXCEL_KALIP, ortak) : kayitli) : (kayitliYeni ? kayitli : Object.assign({}, Cikti.YENI_ETIKET, ortak)));
+    const d = (kayitli.duzelt || {})[sec];
+    if (d) { b.olcek_x = Number(d.olcek_x) || 100; b.olcek_y = Number(d.olcek_y) || 100; b.kaydir_x = (Number(b.kaydir_x) || 0) + (Number(d.ek_x) || 0); b.kaydir_y = (Number(b.kaydir_y) || 0) + (Number(d.ek_y) || 0); }
+    return b;
+  };
   const kagit = () => { const sec = $('#mod').value; return { ayar: duzen(sec), mod: sec === 'beyaz' ? 'tam' : 'hazir' }; };
   try { const k = localStorage.getItem('ucel_pk_etiket_kagit'); if (k && $(`#mod option[value="${k}"]`)) $('#mod').value = k; } catch (e) {}
   $('#mod').addEventListener('change', () => { try { localStorage.setItem('ucel_pk_etiket_kagit', $('#mod').value); } catch (e) {} });
@@ -1825,6 +1831,10 @@ async function yonetimSayfa(sekme) {
   }
   if (sekme === 'etiket') {
     const a = Object.assign({}, S.ayar.etiket);
+    const DUZELT_KAGIT = [['yeni', 'Yeni matbaa etiketi'], ['eski', 'Eski turuncu etiket'], ['beyaz', 'Düz beyaz etiket kâğıdı']];
+    const duzeltOku = () => { const o = {}; $$('[data-dz]', m).forEach(i => { const [k, f] = i.dataset.dz.split('|'); const n = parseFloat(i.value); (o[k] = o[k] || {})[f] = isFinite(n) ? n : (f.startsWith('olcek') ? 100 : 0); });
+      for (const k of Object.keys(o)) { const d = o[k]; for (const f of ['olcek_x', 'olcek_y']) if (!(d[f] >= 80 && d[f] <= 120)) d[f] = 100; if (d.olcek_x === 100 && d.olcek_y === 100 && !d.ek_x && !d.ek_y) delete o[k]; }
+      return o; };
     const sag = a.hizala === 'sag', kenar = sag ? 'sağ kenar' : 'sol';
     const alanlar = [['Sayfa düzeni', [['sutun', 'Sütun sayısı'], ['satir', 'Satır sayısı'], ['etiket_w', 'Etiket eni / yatay adım (mm)'], ['etiket_h', 'Etiket boyu / dikey adım (mm)'], ['kenar_ust', 'Üst boşluk (mm)'], ['kenar_sol', 'Sol boşluk (mm)'], ['ara_x', 'Etiketler arası yatay (mm)'], ['ara_y', 'Etiketler arası dikey (mm)']]],
       [`Etiket içi yerleşim (etiketin sol üst köşesinden, mm${sag ? '; yazılar sağa yaslı' : ''})`, [['poz_x', `POZ NO · ${kenar}`], ['poz_y', 'POZ NO · üst'], ['poz_boy', 'POZ NO yazı boyu'], ...(sag ? [['poz_yuk', 'POZ NO kutu yüksekliği'], ['poz_sol', 'POZ NO · sola en çok'], ['sira_x', 'Parça sırası (2/3) · sol'], ['sira_y', 'Parça sırası · üst'], ['sira_boy', 'Parça sırası yazı boyu'], ['sira_w', 'Parça sırası · en geniş'], ['sira_yuk', 'Parça sırası kutu yüksekliği']] : []), ['proje_x', `PROJE · ${kenar}`], ['proje_y', 'PROJE · üst'], ['proje_boy', 'PROJE yazı boyu'], ...(sag ? [['proje_sol', 'PROJE · sola en çok']] : []), ...(a.tur === 'yeni' ? [['isveren_x', `İŞVEREN · ${kenar}`], ['isveren_y', 'İŞVEREN · üst'], ['isveren_boy', 'İŞVEREN yazı boyu'], ['isveren_sol', 'İŞVEREN · sola en çok']] : []), ['imal_x', `İMAL YERİ · ${kenar}`], ['imal_y', 'İMAL YERİ · üst'], ['imal_boy', 'İMAL YERİ yazı boyu'], ...(sag ? [['imal_sol', 'İMAL YERİ · sola en çok']] : []),
@@ -1839,6 +1849,9 @@ async function yonetimSayfa(sekme) {
         <label class="alan"><span>KONTROL EDEN alanına yazılacak isim (boş: yalnız karekod)</span><input type="text" name="kontrol_metin" value="${esc(a.kontrol_metin || '')}" placeholder="boş bırakılabilir"></label></div>
         <label class="alan"><span>PROJE alanına</span><select name="proje_bicim"><option value="ad_no" ${a.proje_bicim === 'ad_no' ? 'selected' : ''}>Proje adı + numarası (Kazakistan 2026-092)</option><option value="no" ${a.proje_bicim !== 'ad_no' ? 'selected' : ''}>Yalnız proje numarası (2026-092)</option></select></label>
         <label class="alan"><span>Poz numarasının yanında parça sırasını göster (3/10)</span><select name="sira_goster"><option value="1" ${a.sira_goster !== false ? 'selected' : ''}>Evet</option><option value="0" ${a.sira_goster === false ? 'selected' : ''}>Hayır</option></select></label></div>
+      <div class="kart"><h3 style="margin-top:0">Kâğıda göre ölçek düzeltmesi</h3>
+        <p class="soluk kucuk" style="margin-top:0">Alt satırlara doğru yazılar kutulardan kayıyorsa yazıcı o kâğıda küçültüp basıyordur. Ölçek: yazıcının bastığı oran (% 100 = düzeltme yok). Deneme sayfaları da bu düzeltmeyle basar.</p>
+        ${DUZELT_KAGIT.map(([k, t]) => { const d = (a.duzelt || {})[k] || {}; return `<div class="iki" style="margin-bottom:6px"><b style="grid-column:1/-1">${t}</b>${[['olcek_x', 'Yatay ölçek (%)', 100], ['olcek_y', 'Dikey ölçek (%)', 100], ['ek_x', 'Ek sağa kaydır (mm)', 0], ['ek_y', 'Ek aşağı kaydır (mm)', 0]].map(([f, l, v]) => `<label class="alan"><span>${l}</span><input type="number" step="0.1" data-dz="${k}|${f}" value="${Number.isFinite(parseFloat(d[f])) ? parseFloat(d[f]) : v}"></label>`).join('')}</div>`; }).join('')}</div>
       <div class="satir"><button class="btn" id="kaydet">Kaydet</button><button class="btn ikincil" id="dene2">Deneme sayfası (düz kâğıt, çerçeveli)</button><button class="btn ikincil" id="dene">Deneme sayfası (${a.tur === 'yeni' ? 'yeni etikete' : 'turuncu etikete'})</button></div>
       <div class="kart" style="margin-top:16px"><h3 style="margin-top:0">Paket Kartı (A4)</h3>
         <div class="iki"><label class="alan"><span>Basılacak kâğıt</span><select id="pkTur"><option value="duz" ${(S.ayar.paket_karti || {}).tur !== 'matbaa' ? 'selected' : ''}>Düz A4 kâğıt (kartın tamamı basılır)</option><option value="matbaa" ${(S.ayar.paket_karti || {}).tur === 'matbaa' ? 'selected' : ''}>Matbaa baskılı A4 Paket Kartı (yalnız bilgiler basılır)</option></select></label>
@@ -1850,16 +1863,18 @@ async function yonetimSayfa(sekme) {
     $('#pkKaydet').onclick = () => is(async () => { const o = pkOku(); await rpc('ps_ayar_kaydet', { p_key: 'paket_karti', p_value: o }); S.ayar.paket_karti = o; toast('Paket Kartı ayarı kaydedildi', 'ok'); });
     $('#pkDene').onclick = () => is(() => Cikti.paketKartiMatbaa(pkOrnek, S.ayar.firma || {}, pkOku(), { deneme: true }));
     $('#pkDene2').onclick = () => is(() => Cikti.paketKartiMatbaa(pkOrnek, S.ayar.firma || {}, pkOku()));
-    const oku = () => { const o = Object.assign({}, a); $$('input[type=number]', m).forEach(i => { if (i.value !== '') o[i.name] = parseFloat(i.value); }); o.imal_metin = $('[name=imal_metin]').value; o.kontrol_metin = $('[name=kontrol_metin]').value; o.sira_goster = $('[name=sira_goster]').value === '1'; o.proje_bicim = $('[name=proje_bicim]').value; return o; };
+    const oku = () => { const o = Object.assign({}, a); $$('input[type=number]', m).forEach(i => { if (i.name && i.value !== '') o[i.name] = parseFloat(i.value); }); o.duzelt = duzeltOku(); o.imal_metin = $('[name=imal_metin]').value; o.kontrol_metin = $('[name=kontrol_metin]').value; o.sira_goster = $('[name=sira_goster]').value === '1'; o.proje_bicim = $('[name=proje_bicim]').value; return o; };
     const ornek = () => Array.from({ length: (a.sutun || 3) * (a.satir || 6) }, (_, i) => ({ projeNo: '2026-125', projeAd: 'Kazakistan', projeMusteri: 'Genç Değirmen', poz: ['CP/49', 'KL/21', 'KR/146'][i % 3], sira: (i % 7) + 1, toplam: 12 }));
     $('#kaydet').onclick = () => is(async () => { const o = oku(); await rpc('ps_ayar_kaydet', { p_key: 'etiket', p_value: o }); S.ayar.etiket = o; toast('Etiket ayarı kaydedildi', 'ok'); yonetimSayfa('etiket'); });
     const kalipYukle = async (kalip, baslik, metin) => { if (await onayla(baslik, metin, 'Geç')) is(async () => {
-      const o = Object.assign({}, kalip, { kaydir_x: Number(a.kaydir_x) || 0, kaydir_y: Number(a.kaydir_y) || 0 });
+      const o = Object.assign({}, kalip, { kaydir_x: Number(a.kaydir_x) || 0, kaydir_y: Number(a.kaydir_y) || 0 }); if (a.duzelt) o.duzelt = a.duzelt;
       await rpc('ps_ayar_kaydet', { p_key: 'etiket', p_value: o }); S.ayar.etiket = o; toast('Etiket yerleşimi değişti', 'ok'); yonetimSayfa('etiket'); }); };
     $('#excel').onclick = () => kalipYukle(Cikti.EXCEL_KALIP, 'Eski turuncu stok ölçülerine geçilsin mi?', 'Etiketler elinizdeki eski turuncu stoğa göre basılır.');
     $('#yeni').onclick = () => kalipYukle(Cikti.YENI_ETIKET, 'Yeni matbaa etiketine geçilsin mi?', 'Etiketler matbaada basılan yeni tasarıma (İŞVEREN alanlı) göre basılır. Eski turuncu stoğa basarsanız yazılar yerine oturmaz.');
-    $('#dene').onclick = () => is(() => Cikti.pozEtiketleri(ornek(), oku(), { mod: 'hazir' }));
-    $('#dene2').onclick = () => is(() => Cikti.pozEtiketleri(ornek(), oku(), { mod: 'tam', deneme: true }));
+    // Deneme sayfaları, bu yerleşimin kâğıdına (yeni/eski) girilen ölçek düzeltmesiyle basılır
+    const denemeAyar = () => { const o = oku(), d = (o.duzelt || {})[o.tur === 'yeni' ? 'yeni' : 'eski']; if (d) { o.olcek_x = d.olcek_x; o.olcek_y = d.olcek_y; o.kaydir_x = (Number(o.kaydir_x) || 0) + (Number(d.ek_x) || 0); o.kaydir_y = (Number(o.kaydir_y) || 0) + (Number(d.ek_y) || 0); } return o; };
+    $('#dene').onclick = () => is(() => Cikti.pozEtiketleri(ornek(), denemeAyar(), { mod: 'hazir' }));
+    $('#dene2').onclick = () => is(() => Cikti.pozEtiketleri(ornek(), denemeAyar(), { mod: 'tam', deneme: true }));
     return;
   }
   if (sekme === 'ayar') {
